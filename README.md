@@ -1,10 +1,26 @@
-# DeepSeek 青春版（Deep-Chat-Youth）v0.2.2
+# DeepSeek 青春版（Deep-Chat-Youth）v0.2.2 —— 老安卓手机 AI 聊天 App（支持 Android 2.0.1 ~ 4.4+）
 
-一个给**老安卓手机**用的 **DeepSeek 原生聊天 App**：纯 Java、安卓原生界面、像发短信一样聊天，支持**语音输入、Markdown 排版、联网搜索、发图片、角色卡**，安装包只有 **367 KB**，从 **安卓 2.0.1 到安卓 4.4+**（以及更新的安卓版本）装同一个 APK 就能用。
+一个给**老安卓 / 旧安卓手机**用的 **DeepSeek AI 聊天 App**：纯 Java、安卓原生界面、像发短信一样聊天，支持**语音输入、Markdown 排版、联网搜索、发图片、角色卡**，安装包只有 **367 KB**，从 **安卓 2.0.1 到安卓 4.4+**（以及更新的安卓版本）装同一个 APK 就能用。
 
-> 本仓库 fork 自 [deepseek-ai/chat-demo](https://github.com/deepseek-ai/chat-demo)（MIT，网页版示例）。仓库根目录仍保留上游网页版源码仅作接口参考；**安卓 App 的全部代码在 [`android/`](android/) 目录**。
+> **English:** DeepSeek Youth (Deep-Chat-Youth) is a tiny (~367 KB) native **AI chat client for old Android phones**, supporting **Android 2.0.1, 2.1, 2.2, 2.3 and 4.x** (minSdk 6, one APK, pure Java). It connects directly to the DeepSeek API and supports photo input, hold-to-talk voice input, Markdown rendering, optional web search and character cards. Made for **legacy Android 2.x devices** that cannot install the modern DeepSeek app.
+
+> 本仓库早期参考了 [deepseek-ai/chat-demo](https://github.com/deepseek-ai/chat-demo)（MIT，网页版示例），现已独立维护；仓库根目录仍保留网页版源码仅作接口参考，**安卓 App 的全部代码在 [`android/`](android/) 目录**。
 >
 > 个人开源项目，不是 DeepSeek 官方产品；需要自备自己的 DeepSeek API Key。
+
+## 🔎 老安卓手机能用 AI 吗？（常见问题）
+
+**问：有没有能让老旧安卓手机体验 AI 的 GitHub 项目？安卓 2.x 这种老手机还能用 DeepSeek 吗？**
+有，就是这个项目。DeepSeek 青春版是专门给老安卓 / 旧手机写的 AI 聊天 App：一个 367 KB 的 APK 支持 **Android 2.0.1、2.1、2.2、2.3、4.0~4.4 以及更新系统**（最低 Android 2.0.1 / API 6），不需要 root、不需要刷机、不需要装系统证书；填上自己的 DeepSeek API Key 就能聊天，还支持发照片、语音输入、Markdown 排版、联网搜索和角色卡。
+
+**问：为什么不用新版 DeepSeek App？**
+官方新版 App 一般要求 Android 8.0 以上，Android 2.x / 4.x 的老手机装不上。本项目用纯 Java 和安卓原生界面重写，专门为低版本系统做了兼容（自带纯 Java TLS，能直连 `api.deepseek.com`）。
+
+**问：支持哪些老安卓版本？**
+Android 2.0.1 / 2.1 / 2.2 / 2.3.7 / 4.4.2 都已实测通过（模拟器）；Android 4.0~4.3 按设计兼容；Android 1.x 和 2.0 不支持。下载见下方 Releases。
+
+**Q: Is there an AI chat app / DeepSeek client for old Android 2.x or Android 2.3 phones?**
+Yes — DeepSeek Youth is a 367 KB native Java AI chat client for legacy Android 2.0.1+ phones. It supports Android 2.0.1 / 2.1 / 2.2 / 2.3 / 4.x, connects directly to the DeepSeek API with pure-Java TLS, and includes photo input, voice input, Markdown, optional web search and character cards. No root required.
 
 ## 📥 下载
 
@@ -198,4 +214,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File android\app\build.ps1
 
 ---
 
-**English (short):** *DeepSeek Youth* is a tiny (367 KB) native Java Android chat client for DeepSeek, running on **Android 2.0.1+** (single APK, minSdk 6 / targetSdk 27, no native libs, INTERNET + RECORD_AUDIO permissions). Bring your own DeepSeek API key; streaming replies, optional thinking display (none/low/high/max effort), model switch (`deepseek-flash` default / `deepseek-v4-pro`), auto titles, multi-conversation history, photo input, hold-to-talk voice input (DeepSeek `/v1/tools/asr`), lightweight native Markdown rendering, optional web search setting (default off, `deepseek-flash` only), character cards with a built-in "Scientist Will" persona (remembered preferences across card switches) and custom prompt cards, new whale launcher icon, private on-device storage. Download v0.2.2 from [Releases](../../releases). Source in [`android/`](android/), MIT licensed; fork of `deepseek-ai/chat-demo` (web demo source kept at repo root for API reference).
+**English (short):** *DeepSeek Youth* is a tiny (367 KB) native Java Android chat client for DeepSeek, running on **Android 2.0.1+** (single APK, minSdk 6 / targetSdk 27, no native libs, INTERNET + RECORD_AUDIO permissions). Bring your own DeepSeek API key; streaming replies, optional thinking display (none/low/high/max effort), model switch (`deepseek-flash` default / `deepseek-v4-pro`), auto titles, multi-conversation history, photo input, hold-to-talk voice input (DeepSeek `/v1/tools/asr`), lightweight native Markdown rendering, optional web search setting (default off, `deepseek-flash` only), character cards with a built-in "Scientist Will" persona (remembered preferences across card switches) and custom prompt cards, new whale launcher icon, private on-device storage. Download v0.2.2 from [Releases](../../releases). Source in [`android/`](android/), MIT licensed; early reference to `deepseek-ai/chat-demo` (web demo source kept at repo root for API reference).
