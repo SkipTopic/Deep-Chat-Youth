@@ -90,7 +90,7 @@
                 android:layout_width="fill_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dip"
-                android:text="用几句话描述这个角色的身份、性格和说话方式。提示词会作为系统提示发送给 DeepSeek。"
+                android:text="用几句话描述这个角色的身份、性格和说话方式。提示词会作为系统提示发送给 AI。"
                 android:textColor="#6B7280"
                 android:textSize="12sp" />
 

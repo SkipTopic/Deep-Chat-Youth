@@ -54,7 +54,104 @@
             android:layout_height="wrap_content"
             android:padding="12dip">
 
+            <LinearLayout
+                android:orientation="vertical"
+                android:layout_width="fill_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dip"
+                android:background="@drawable/bg_card"
+                android:padding="12dip">
+
+                <TextView
+                    android:layout_width="fill_parent"
+                    android:layout_height="wrap_content"
+                    android:text="服务商"
+                    android:textColor="#6B7280"
+                    android:textSize="13sp" />
+
+                <Spinner
+                    android:id="@+id/sp_provider"
+                    android:layout_width="fill_parent"
+                    android:layout_height="wrap_content" />
+
+                <TextView
+                    android:id="@+id/lbl_model"
+                    android:layout_width="fill_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dip"
+                    android:text="模型"
+                    android:textColor="#6B7280"
+                    android:textSize="13sp" />
+
+                <Spinner
+                    android:id="@+id/sp_model"
+                    android:layout_width="fill_parent"
+                    android:layout_height="wrap_content" />
+
+                <LinearLayout
+                    android:id="@+id/group_custom"
+                    android:orientation="vertical"
+                    android:layout_width="fill_parent"
+                    android:layout_height="wrap_content"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="fill_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dip"
+                        android:text="Base URL（例如 https://example.com/v1）"
+                        android:textColor="#6B7280"
+                        android:textSize="13sp" />
+
+                    <EditText
+                        android:id="@+id/edit_custom_base"
+                        android:layout_width="fill_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dip"
+                        android:background="@drawable/bg_input"
+                        android:hint="https://example.com/v1"
+                        android:inputType="textUri"
+                        android:padding="12dip"
+                        android:singleLine="true"
+                        android:textColor="#1F2329"
+                        android:textColorHint="#9AA0A6"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        android:layout_width="fill_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dip"
+                        android:text="模型名"
+                        android:textColor="#6B7280"
+                        android:textSize="13sp" />
+
+                    <EditText
+                        android:id="@+id/edit_custom_model"
+                        android:layout_width="fill_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dip"
+                        android:background="@drawable/bg_input"
+                        android:hint="model-id"
+                        android:inputType="text"
+                        android:padding="12dip"
+                        android:singleLine="true"
+                        android:textColor="#1F2329"
+                        android:textColorHint="#9AA0A6"
+                        android:textSize="15sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/txt_provider_note"
+                    android:layout_width="fill_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dip"
+                    android:text=""
+                    android:textColor="#8A8F99"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
             <TextView
+                android:id="@+id/txt_key_title"
                 android:layout_width="fill_parent"
                 android:layout_height="wrap_content"
                 android:text="请填入你的 DeepSeek API Key"
@@ -63,6 +160,7 @@
                 android:textStyle="bold" />
 
             <TextView
+                android:id="@+id/txt_key_desc"
                 android:layout_width="fill_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dip"
@@ -124,6 +222,7 @@
                 android:textSize="14sp" />
 
             <TextView
+                android:id="@+id/txt_key_bottom"
                 android:layout_width="fill_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="18dip"

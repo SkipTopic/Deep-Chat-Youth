@@ -103,7 +103,7 @@ try {
             "-dname", "CN=DeepSeek Youth,O=SkipTopic,C=CN"
         )
     }
-    $OutApk = Join-Path $Dist "DeepSeek-Youth-0.2.2.apk"
+    $OutApk = Join-Path $Dist "Changqing-AI-0.3.0.apk"
     Invoke-Native $ApkSigner @(
         "sign",
         "--ks", $Keystore,

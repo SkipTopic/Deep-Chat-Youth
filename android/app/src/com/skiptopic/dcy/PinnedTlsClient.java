@@ -24,10 +24,11 @@ import org.spongycastle.crypto.tls.TlsFatalAlert;
 /**
  * Pure-Java TLS client (SpongyCastle lightweight stack, no system JSSE):
  *  - sends the TLS SNI (server_name) extension explicitly
- *  - offers RSA key exchange + AES-CBC-SHA suites (accepted by api.deepseek.com)
- *  - verifies the server chain against the pinned DigiCert Global Root G2
+ *  - offers ECDHE-ECDSA / ECDHE-RSA (AES-GCM, ChaCha20-Poly1305, AES-CBC)
+ *    suites, plus RSA+AES-CBC as a legacy fallback
+ *  - verifies the server chain against the pinned roots in RootCert
  * Works from Android 2.0.1 (API 6) up to 4.4+, where the system TLS stack
- * cannot be relied on (no SNI on <= 2.2, no DigiCert G2 root, quirks).
+ * cannot be relied on (no SNI on <= 2.2, missing roots, quirks).
  */
 class PinnedTlsClient extends DefaultTlsClient {
     private final String host;
@@ -48,17 +49,32 @@ class PinnedTlsClient extends DefaultTlsClient {
 
     public int[] getCipherSuites() {
         return new int[] {
+            CipherSuite.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
+            CipherSuite.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
+            CipherSuite.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
+            CipherSuite.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+            CipherSuite.DRAFT_TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
+            CipherSuite.DRAFT_TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
+            CipherSuite.TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256,
+            CipherSuite.TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384,
+            CipherSuite.TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256,
+            CipherSuite.TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384,
+            CipherSuite.TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA,
+            CipherSuite.TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA,
+            CipherSuite.TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA,
+            CipherSuite.TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA,
             CipherSuite.TLS_RSA_WITH_AES_128_CBC_SHA,
             CipherSuite.TLS_RSA_WITH_AES_256_CBC_SHA
         };
     }
 
     public Hashtable getClientExtensions() throws IOException {
+        // super adds signature_algorithms plus (because getCipherSuites()
+        // contains ECC suites) supported_groups and ec_point_formats.
         Hashtable ext = super.getClientExtensions();
         if (ext == null) ext = new Hashtable();
         Vector names = new Vector();
         names.addElement(new ServerName(NameType.host_name, host));
-        // SpongyCastle 1.58 stores client extension values as already-encoded byte[]
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
         new ServerNameList(names).encode(bos);
         ext.put(Integer.valueOf(ExtensionType.server_name), bos.toByteArray());

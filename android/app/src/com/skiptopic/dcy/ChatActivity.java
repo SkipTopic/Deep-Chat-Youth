@@ -90,6 +90,7 @@ public class ChatActivity extends Activity {
     private TextView pendingThinkingView;
 
     private boolean keyPromptShown = false;
+    private String lastProviderId;
     private boolean clockWarned = false;
     private boolean renderedShowThinking = false;
     private String debugPrefill;
@@ -232,6 +233,10 @@ public class ChatActivity extends Activity {
     }
 
     private void toggleVoiceMode() {
+        if (!Providers.current(prefs).asr) {
+            Ui.toast(this, "语音输入目前仅支持 DeepSeek");
+            return;
+        }
         if (!voiceMode) {
             if (generating) {
                 Ui.toast(this, "正在回复中，请先停止");
@@ -373,6 +378,11 @@ public class ChatActivity extends Activity {
             Ui.toast(this, "说话时间太短，请按住多说一会儿");
             return;
         }
+        if (!Providers.current(prefs).asr) {
+            resetTalkButton();
+            Ui.toast(this, "语音输入目前仅支持 DeepSeek");
+            return;
+        }
         final String key = prefs.getApiKey();
         if (key.length() == 0) {
             resetTalkButton();
@@ -435,11 +445,20 @@ public class ChatActivity extends Activity {
         String h = it.getStringExtra("dcy_host");
         String p = it.getStringExtra("dcy_port");
         String insec = it.getStringExtra("dcy_insecure");
-        if (h != null && h.length() > 0) Api.host = h;
-        if (p != null) {
+        boolean debugTarget = false;
+        if (h != null && h.length() > 0) {
+            Api.host = h;
+            debugTarget = true;
+        }
+        if (p != null && p.length() > 0) {
+            debugTarget = true;
             try { Api.port = Integer.parseInt(p); } catch (Throwable ignore) {}
         }
-        if (insec != null && ("1".equals(insec) || "true".equals(insec))) Api.insecure = true;
+        if (insec != null && ("1".equals(insec) || "true".equals(insec))) {
+            Api.insecure = true;
+            debugTarget = true;
+        }
+        Api.debugTarget = debugTarget;
         String prefillHex = it.getStringExtra("dcy_prefill_hex");
         if (prefillHex != null && prefillHex.length() >= 2 && prefillHex.length() % 2 == 0) {
             try {
@@ -456,6 +475,13 @@ public class ChatActivity extends Activity {
     protected void onResume() {
         super.onResume();
         ensureConversation();
+        Providers.Provider prov = Providers.current(prefs);
+        if (lastProviderId != null && !lastProviderId.equals(prov.id)) {
+            keyPromptShown = false;
+            if (voiceMode) exitVoiceMode();
+            if (!generating) renderAll();
+        }
+        btnMic.setVisibility(prov.asr ? View.VISIBLE : View.GONE);
         if (!generating && conv != null && prefs.isShowThinking() != renderedShowThinking) {
             renderAll();
         }
@@ -467,6 +493,7 @@ public class ChatActivity extends Activity {
             clockWarned = true;
             Ui.toast(this, "提示：手机日期好像不对，请到 设置→日期和时间 调对");
         }
+        lastProviderId = prov.id;
     }
 
     private void ensureConversation() {
@@ -522,7 +549,7 @@ public class ChatActivity extends Activity {
             TextView hint = new TextView(this);
             Cards.Card activeCard = Cards.active(this, prefs);
             hint.setText(Cards.DEFAULT_ID.equals(activeCard.id)
-                    ? "发条消息，开始和 DeepSeek 聊天吧"
+                    ? "发条消息，开始和 " + Providers.current(prefs).name + " 聊天吧"
                     : "发条消息，开始和" + activeCard.name + "聊天吧");
             hint.setTextColor(COLOR_HINT);
             hint.setTextSize(13);
@@ -659,6 +686,7 @@ public class ChatActivity extends Activity {
     // ------------------------------------------------------------- sending
     private void sendMessage() {
         if (generating) return;
+        final Providers.Provider prov = Providers.current(prefs);
         final String key = prefs.getApiKey();
         if (key.length() == 0) {
             startActivityForResult(new Intent(this, KeyActivity.class), REQ_KEY);
@@ -668,14 +696,20 @@ public class ChatActivity extends Activity {
         final String image = attachedImage;
         if (text.length() == 0 && image == null) return;
         final String model = prefs.getModel();
-        if (image != null && Api.MODEL_PRO.equals(model)) {
-            Ui.toast(this, "当前模型 deepseek-v4-pro 不支持图片，请到设置切换为 deepseek-flash");
+        if (image != null && !prov.supportsVision(model)) {
+            Ui.toast(this, "当前模型不支持图片，请到设置切换模型");
             return;
         }
-        if (prefs.isWebSearch() && Api.MODEL_PRO.equals(model)) {
-            Ui.toast(this, "联网搜索目前只支持 deepseek-flash 模型，请到设置切换模型或关闭联网搜索");
-            return;
+        boolean webSearchEnabled = prefs.isWebSearch();
+        if (webSearchEnabled && !prov.supportsWebSearch(model)) {
+            if (Providers.DEEPSEEK.equals(prov.id)) {
+                Ui.toast(this, "联网搜索目前只支持 deepseek-flash 模型，请到设置切换模型或关闭联网搜索");
+                return;
+            } else {
+                webSearchEnabled = false;
+            }
         }
+        final boolean webSearch = webSearchEnabled;
 
         boolean wantTitle = true;
         for (int i = 0; i < conv.messages.size(); i++) {
@@ -728,24 +762,23 @@ public class ChatActivity extends Activity {
 
         final JSONArray messages;
         try {
-            messages = buildRequestMessages(aiMsg);
+            messages = buildRequestMessages(aiMsg, prov.isOpenAi());
         } catch (Throwable t) {
             finishWithError(aiMsg, "构造请求失败：" + t.getMessage());
             return;
         }
-        final String systemPrompt = Cards.buildSystemPrompt(this, card, conv, turn);
+        final String systemPrompt = Cards.buildSystemPrompt(this, card, conv, turn, prov);
         final String effort = prefs.getEffort();
         final boolean showThinking = prefs.isShowThinking();
         final boolean titleWanted = wantTitle;
-        final boolean webSearch = prefs.isWebSearch();
         final Api.Call call = new Api.Call();
         currentCall = call;
         final Msg pendingRef = aiMsg;
 
         new Thread(new Runnable() {
             public void run() {
-                Api.StreamResult res = Api.streamMessage(key, model, effort, showThinking, systemPrompt, messages,
-                        titleWanted, webSearch, new Api.Listener() {
+                Api.StreamResult res = Api.streamMessage(prov, key, model, effort, showThinking, systemPrompt,
+                        messages, titleWanted, webSearch, new Api.Listener() {
                             public void onThinking(final String full) {
                                 ui.post(new Runnable() {
                                     public void run() {
@@ -798,7 +831,7 @@ public class ChatActivity extends Activity {
         }, "dcy-chat").start();
     }
 
-    private JSONArray buildRequestMessages(Msg skipAi) throws Exception {
+    private JSONArray buildRequestMessages(Msg skipAi, boolean openAi) throws Exception {
         // Build "user + usable assistant" pairs; skip failed / empty rounds so the
         // conversation always alternates user / assistant (required by the API).
         ArrayList<Msg> list = new ArrayList<Msg>();
@@ -815,28 +848,54 @@ public class ChatActivity extends Activity {
                 boolean usableReply = next != null && next.errMsg == null && !next.refused
                         && next.text != null && next.text.trim().length() > 0;
                 if (!isLast && !usableReply) continue;
-                appendUser(arr, m);
+                appendUser(arr, m, openAi);
             } else {
                 if (m.errMsg != null || m.refused || m.text == null || m.text.trim().length() == 0) continue;
                 JSONObject a = new JSONObject();
                 a.put("role", "assistant");
-                JSONArray content = new JSONArray();
-                JSONObject tb = new JSONObject();
-                tb.put("type", "text");
-                tb.put("text", m.text);
-                content.put(tb);
-                a.put("content", content);
+                if (openAi) {
+                    a.put("content", m.text);
+                } else {
+                    JSONArray content = new JSONArray();
+                    JSONObject tb = new JSONObject();
+                    tb.put("type", "text");
+                    tb.put("text", m.text);
+                    content.put(tb);
+                    a.put("content", content);
+                }
                 arr.put(a);
             }
         }
         return arr;
     }
 
-    private static void appendUser(JSONArray arr, Msg m) throws Exception {
+    private static void appendUser(JSONArray arr, Msg m, boolean openAi) throws Exception {
         JSONObject u = new JSONObject();
         u.put("role", "user");
         boolean hasImage = m.image != null && m.image.length() > 0;
         boolean hasText = m.text != null && m.text.length() > 0;
+        if (openAi) {
+            if (hasImage) {
+                JSONArray content = new JSONArray();
+                if (hasText) {
+                    JSONObject tb = new JSONObject();
+                    tb.put("type", "text");
+                    tb.put("text", m.text);
+                    content.put(tb);
+                }
+                JSONObject img = new JSONObject();
+                img.put("type", "image_url");
+                JSONObject url = new JSONObject();
+                url.put("url", "data:image/jpeg;base64," + m.image);
+                img.put("image_url", url);
+                content.put(img);
+                u.put("content", content);
+            } else {
+                u.put("content", m.text == null ? "" : m.text);
+            }
+            arr.put(u);
+            return;
+        }
         if (hasImage) {
             JSONArray content = new JSONArray();
             JSONObject img = new JSONObject();
@@ -1111,6 +1170,10 @@ public class ChatActivity extends Activity {
     }
 
     private void setAttachment(Bitmap bmp) {
+        if (!Providers.current(prefs).supportsVision(prefs.getModel())) {
+            Ui.toast(this, "当前模型不支持图片，发送前请到设置切换模型");
+            return;
+        }
         try {
             Bitmap small = PhotoUtil.scaleDown(bmp, MAX_IMAGE_SIDE);
             String b64 = PhotoUtil.toJpegBase64(small, 72);
@@ -1122,9 +1185,6 @@ public class ChatActivity extends Activity {
             attachedBitmap = small;
             attachThumb.setImageBitmap(small);
             attachBar.setVisibility(View.VISIBLE);
-            if (Api.MODEL_PRO.equals(prefs.getModel())) {
-                Ui.toast(this, "当前模型 deepseek-v4-pro 不支持图片，发送前请到设置切换为 deepseek-flash");
-            }
         } catch (Throwable t) {
             Ui.toast(this, "图片处理失败");
         }

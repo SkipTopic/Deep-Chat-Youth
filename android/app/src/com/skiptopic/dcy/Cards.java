@@ -72,7 +72,7 @@ class Cards {
 
     static String description(Context c, Card card) {
         if (card == null || DEFAULT_ID.equals(card.id)) {
-            return "不使用角色卡，保持现在的 DeepSeek 助手。";
+            return "不使用角色卡，保持当前服务商的默认助手。";
         }
         if (WILL_ID.equals(card.id)) {
             int n = getMemories(c, WILL_ID).size();
@@ -462,8 +462,17 @@ class Cards {
         return t;
     }
 
+    /** Old 4-argument signature, kept for the current UI (defaults to DeepSeek's prompt). */
     static String buildSystemPrompt(Context c, Card card, Conv conv, Turn turn) {
-        if (card == null || DEFAULT_ID.equals(card.id)) return Api.SYSTEM_PROMPT;
+        return buildSystemPrompt(c, card, conv, turn, null);
+    }
+
+    /**
+     * 5-argument version for multi-provider v0.3: default card and empty custom
+     * cards fall back to the active provider's default system prompt.
+     */
+    static String buildSystemPrompt(Context c, Card card, Conv conv, Turn turn, Providers.Provider provider) {
+        if (card == null || DEFAULT_ID.equals(card.id)) return Providers.defaultSystemPrompt(provider);
         if (WILL_ID.equals(card.id)) {
             StringBuilder sb = new StringBuilder();
             sb.append(WILL_PERSONA);
@@ -490,7 +499,7 @@ class Cards {
             return sb.toString();
         }
         String p = card.prompt == null ? "" : card.prompt.trim();
-        return p.length() > 0 ? p : Api.SYSTEM_PROMPT;
+        return p.length() > 0 ? p : Providers.defaultSystemPrompt(provider);
     }
 
     // ------------------------------------------------------------- memory tag parsing

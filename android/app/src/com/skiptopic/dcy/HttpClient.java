@@ -97,8 +97,10 @@ class HttpClient {
         OutputStream out = tls.getOutputStream();
         StringBuffer sb = new StringBuffer();
         sb.append(method).append(' ').append(path).append(" HTTP/1.1\r\n");
-        sb.append("Host: ").append(host).append("\r\n");
-        sb.append("User-Agent: DeepSeek-Youth/0.1\r\n");
+        sb.append("Host: ").append(host);
+        if (port != 443) sb.append(':').append(port);
+        sb.append("\r\n");
+        sb.append("User-Agent: Changqing-AI/0.3\r\n");
         sb.append("Accept-Encoding: identity\r\n");
         sb.append("Connection: close\r\n");
         if (headers != null) {

@@ -1,10 +1,17 @@
-// Local mock of api.deepseek.com (TLS) for UI/protocol testing without a real API key.
-// Usage: node tools/mock_api.js 18443
-// Same behavior as mock_api.py plus:
-//   /v1/tools/asr  -> validates multipart WAV (RIFF/WAVE) and returns {"text": ...}
-//   message text "markdown" -> rich markdown reply
-//   message text "search"   -> extended-mode search blocks + reply (only when tools include web_search)
-//   message text "refuse"   -> stop_reason: refusal
+// Local mock of api.deepseek.com (TLS) and OpenAI-compatible providers for protocol testing.
+// Usage: node tools/mock_api.cjs 18443
+// DeepSeek Anthropic-compatible:
+//   GET  /models                      -> key check
+//   POST /anthropic/v1/messages       -> SSE (thinking + text)
+//   POST /v1/tools/asr                -> validates multipart WAV (RIFF/WAVE) and returns {"text": ...}
+// OpenAI-compatible (matched by path suffix, so /v1/models, /compatible-mode/v1/chat/completions etc. work):
+//   GET  .../models                   -> key check (Authorization Bearer or x-api-key)
+//   GET  .../key                      -> key check (OpenRouter style)
+//   POST .../chat/completions         -> OpenAI SSE (reasoning_content + content + [DONE])
+// Keywords in the last user message (both protocols):
+//   markdown -> rich markdown reply
+//   search   -> extended-mode search blocks + reply (only when tools include web_search)
+//   refuse   -> stop_reason: refusal / finish_reason: content_filter
 const tls = require('tls')
 const fs = require('fs')
 const path = require('path')
@@ -13,6 +20,7 @@ const HERE = __dirname
 const CERT = path.join(HERE, 'mock_cert.pem')
 const KEY = path.join(HERE, 'mock_key.pem')
 const PORT = parseInt(process.argv[2] || '18443', 10)
+const THINKING_TEXT = '用户发来消息，我需要先想一想怎么回答。让我组织一下语言，给出一个清楚、友好的回复。'
 
 function log(...a) {
   const t = new Date()
@@ -75,40 +83,10 @@ function describeRequest(requestLine, body) {
   return summary
 }
 
-function handleStream(conn, body, headers) {
-  const key = headers['x-api-key'] || ''
-  if (!key || key.includes('bad')) {
-    sendJson(conn, 401, 'Unauthorized', {
-      error: { message: 'Authentication Fails (mock invalid key)', type: 'authentication_error' },
-    })
-    return
-  }
-  let o
-  try {
-    o = JSON.parse(body.toString('utf8'))
-  } catch (e) {
-    sendJson(conn, 400, 'Bad Request', { error: { message: 'invalid json' } })
-    return
-  }
-  const msgs = o.messages || []
-  const last = msgs[msgs.length - 1] || {}
-  const content = last.content
-  let text = ''
-  let imgLen = 0
-  if (Array.isArray(content)) {
-    for (const blk of content) {
-      if (blk.type === 'text') text += blk.text || ''
-      else if (blk.type === 'image') imgLen = ((blk.source || {}).data || '').length
-    }
-  } else {
-    text = String(content || '')
-  }
-  const tools = (o.tools || []).map((t) => t.name || t.type)
-  const hasSearch = tools.includes('deepseek_web_search')
-  const sys = String(o.system || '')
+/** Shared reply selection for both protocols. */
+function pickReply(text, imgLen, sys, hasSearch) {
   const isWill = sys.includes('威尔·卡斯特')
   const willAccepted = sys.includes('玩家已经表明自己是伊芙琳，你相信她就是你的妻子伊芙琳')
-
   let reply
   if (text.includes('markdown')) {
     reply =
@@ -145,7 +123,49 @@ function handleStream(conn, body, headers) {
   } else {
     reply = `你好！我是 DeepSeek（本地模拟服务器）。你刚才说：“${text.slice(0, 60)}”。`
   }
-  const thinkingText = '用户发来消息，我需要先想一想怎么回答。让我组织一下语言，给出一个清楚、友好的回复。'
+  return reply
+}
+
+/** Extracts the API key from Authorization: Bearer ... or x-api-key (never logged). */
+function extractKey(headers) {
+  let raw = headers['authorization'] || headers['x-api-key'] || ''
+  raw = String(raw).trim()
+  if (/^bearer\s+/i.test(raw)) raw = raw.replace(/^bearer\s+/i, '').trim()
+  return raw
+}
+
+function handleStream(conn, body, headers) {
+  const key = headers['x-api-key'] || ''
+  if (!key || key.includes('bad')) {
+    sendJson(conn, 401, 'Unauthorized', {
+      error: { message: 'Authentication Fails (mock invalid key)', type: 'authentication_error' },
+    })
+    return
+  }
+  let o
+  try {
+    o = JSON.parse(body.toString('utf8'))
+  } catch (e) {
+    sendJson(conn, 400, 'Bad Request', { error: { message: 'invalid json' } })
+    return
+  }
+  const msgs = o.messages || []
+  const last = msgs[msgs.length - 1] || {}
+  const content = last.content
+  let text = ''
+  let imgLen = 0
+  if (Array.isArray(content)) {
+    for (const blk of content) {
+      if (blk.type === 'text') text += blk.text || ''
+      else if (blk.type === 'image') imgLen = ((blk.source || {}).data || '').length
+    }
+  } else {
+    text = String(content || '')
+  }
+  const tools = (o.tools || []).map((t) => t.name || t.type)
+  const hasSearch = tools.includes('deepseek_web_search')
+  const sys = String(o.system || '')
+  const reply = pickReply(text, imgLen, sys, hasSearch)
 
   conn.write(
     'HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\n' +
@@ -168,11 +188,11 @@ function handleStream(conn, body, headers) {
         index: 0,
         content_block: { type: 'thinking', thinking: '' },
       })
-      for (let i = 0; i < thinkingText.length; i += step) {
+      for (let i = 0; i < THINKING_TEXT.length; i += step) {
         sseEvent(conn, 'content_block_delta', {
           type: 'content_block_delta',
           index: 0,
-          delta: { type: 'thinking_delta', thinking: thinkingText.slice(i, i + step) },
+          delta: { type: 'thinking_delta', thinking: THINKING_TEXT.slice(i, i + step) },
         })
         await sleep(delay)
       }
@@ -259,6 +279,148 @@ function handleStream(conn, body, headers) {
   })()
 }
 
+// ------------------------------------------------------------ OpenAI-compatible mock
+
+/** Last message content: string or array of {type:text|image_url} (also tolerates Anthropic blocks). */
+function parseOpenAiContent(content) {
+  let text = ''
+  let imgLen = 0
+  if (Array.isArray(content)) {
+    for (const blk of content) {
+      if (!blk) continue
+      if (typeof blk === 'string') {
+        text += blk
+      } else if (blk.type === 'text') {
+        text += blk.text || ''
+      } else if (blk.type === 'image_url') {
+        let url = ''
+        if (typeof blk.image_url === 'string') url = blk.image_url
+        else if (blk.image_url && typeof blk.image_url.url === 'string') url = blk.image_url.url
+        const idx = url.indexOf('base64,')
+        const len = idx >= 0 ? url.length - idx - 7 : url.length
+        if (len > imgLen) imgLen = len
+      } else if (blk.type === 'image') {
+        const len = ((blk.source || {}).data || '').length
+        if (len > imgLen) imgLen = len
+      }
+    }
+  } else if (content !== null && content !== undefined) {
+    text = String(content)
+  }
+  return { text, imgLen }
+}
+
+function openAiSystemText(msgs) {
+  let sys = ''
+  for (const m of msgs) {
+    if (!m || m.role !== 'system') continue
+    if (typeof m.content === 'string') {
+      sys += m.content
+    } else if (Array.isArray(m.content)) {
+      for (const b of m.content) {
+        if (b && b.type === 'text') sys += b.text || ''
+      }
+    }
+  }
+  return sys
+}
+
+function describeOpenAi(o, key, msgs, text, imgLen, sys) {
+  let s =
+    `[openai] model=${o.model} stream=${o.stream} msgs=${msgs.length} ` +
+    `keyLen=${key.length} keyBad=${key.includes('bad')} ` +
+    `last=${JSON.stringify(String(text).slice(0, 60))}`
+  if (imgLen > 0) s += ` image(len=${imgLen})`
+  s += ` sysLen=${sys.length} sysHead=${JSON.stringify(sys.slice(0, 48))}`
+  if (sys.includes('威尔·卡斯特')) s += ` sysTail=${JSON.stringify(sys.slice(-160))}`
+  return s
+}
+
+function openAiChunk(conn, model, delta, finishReason) {
+  const payload = {
+    id: 'chatcmpl-mock',
+    object: 'chat.completion.chunk',
+    created: Math.floor(Date.now() / 1000),
+    model: model || 'mock-openai-model',
+    choices: [{ index: 0, delta, finish_reason: finishReason === undefined ? null : finishReason }],
+  }
+  chunk(conn, `data: ${JSON.stringify(payload)}\n\n`)
+}
+
+function handleOpenAiStream(conn, body, headers) {
+  const key = extractKey(headers)
+  if (!key || key.includes('bad')) {
+    log(`    [openai] 401 keyLen=${key.length} keyBad=${key.includes('bad')}`)
+    sendJson(conn, 401, 'Unauthorized', { error: { message: 'Invalid API key' } })
+    return
+  }
+  let o
+  try {
+    o = JSON.parse(body.toString('utf8'))
+  } catch (e) {
+    sendJson(conn, 400, 'Bad Request', { error: { message: 'invalid json' } })
+    return
+  }
+  const msgs = Array.isArray(o.messages) ? o.messages : []
+  const sys = openAiSystemText(msgs)
+  const last = msgs[msgs.length - 1] || {}
+  const parsed = parseOpenAiContent(last.content)
+  const text = parsed.text
+  const imgLen = parsed.imgLen
+  log(describeOpenAi(o, key, msgs, text, imgLen, sys))
+  const reply = pickReply(text, imgLen, sys, false)
+
+  conn.write(
+    'HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\n' +
+      'Cache-Control: no-cache\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n'
+  )
+  const wait = text.includes('wait') ? 8000 : 0
+  const delay = text.includes('slow') ? 250 : text.includes('huge') ? 10 : 30
+  const step = 4
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+  ;(async () => {
+    try {
+      if (wait) await sleep(wait)
+      // Role chunk with content: null exercises the old-org.json null handling.
+      openAiChunk(conn, o.model, { role: 'assistant', content: null }, null)
+      for (let i = 0; i < THINKING_TEXT.length; i += step) {
+        openAiChunk(conn, o.model, { reasoning_content: THINKING_TEXT.slice(i, i + step) }, null)
+        await sleep(delay)
+      }
+      for (let i = 0; i < reply.length; i += step) {
+        openAiChunk(conn, o.model, { content: reply.slice(i, i + step) }, null)
+        await sleep(delay)
+      }
+      openAiChunk(conn, o.model, {}, text.includes('refuse') ? 'content_filter' : 'stop')
+      chunk(conn, 'data: [DONE]\n\n')
+      conn.write('0\r\n\r\n')
+      conn.end()
+    } catch (e) {
+      log('ERR openai stream', e)
+      try {
+        conn.end()
+      } catch (e2) {}
+    }
+  })()
+}
+
+function handleModelsOrKey(conn, headers, isKey) {
+  const key = extractKey(headers)
+  if (!key || key.includes('bad') || key.length < 10) {
+    sendJson(conn, 401, 'Unauthorized', { error: { message: 'Invalid API key' } })
+    return
+  }
+  if (isKey) {
+    sendJson(conn, 200, 'OK', { data: { label: 'mock-key' } })
+  } else {
+    sendJson(conn, 200, 'OK', {
+      object: 'list',
+      data: [{ id: 'mock-openai-model' }, { id: 'deepseek-flash' }],
+    })
+  }
+}
+
 function handle(conn) {
   let buf = Buffer.alloc(0)
   let handled = false
@@ -287,25 +449,12 @@ function handle(conn) {
       const parts = requestLine.split(' ')
       const method = parts[0]
       const reqPath = parts[1] || '/'
+      const pathOnly = reqPath.split('?')[0]
       log('REQ', method, reqPath, 'from', conn.remoteAddress)
-      if (method === 'POST' && reqPath === '/anthropic/v1/messages') {
+      if (method === 'POST' && pathOnly === '/anthropic/v1/messages') {
         log('   ', describeRequest(requestLine, body))
-      }
-      if (method === 'GET' && reqPath === '/models') {
-        const auth = headers['authorization'] || ''
-        if (auth.includes('bad') || auth.length < 10) {
-          sendJson(conn, 401, 'Unauthorized', {
-            error: { message: 'Authentication Fails (mock invalid key)', type: 'authentication_error' },
-          })
-        } else {
-          sendJson(conn, 200, 'OK', {
-            object: 'list',
-            data: [{ id: 'deepseek-flash' }, { id: 'deepseek-v4-pro' }],
-          })
-        }
-      } else if (method === 'POST' && reqPath === '/anthropic/v1/messages') {
         handleStream(conn, body, headers)
-      } else if (method === 'POST' && reqPath === '/v1/tools/asr') {
+      } else if (method === 'POST' && pathOnly === '/v1/tools/asr') {
         const auth = headers['authorization'] || ''
         if (auth.includes('bad') || auth.length < 10) {
           sendJson(conn, 401, 'Unauthorized', {
@@ -318,6 +467,12 @@ function handle(conn) {
           log(`    ASR ok: content-type=${headers['content-type'] || ''} len=${body.length}`)
           sendJson(conn, 200, 'OK', { text: '语音测试：杭州今天天气怎么样' })
         }
+      } else if (method === 'GET' && pathOnly.endsWith('/models')) {
+        handleModelsOrKey(conn, headers, false)
+      } else if (method === 'GET' && pathOnly.endsWith('/key')) {
+        handleModelsOrKey(conn, headers, true)
+      } else if (method === 'POST' && pathOnly.endsWith('/chat/completions')) {
+        handleOpenAiStream(conn, body, headers)
       } else {
         sendJson(conn, 404, 'Not Found', { error: { message: 'not found: ' + reqPath } })
       }
