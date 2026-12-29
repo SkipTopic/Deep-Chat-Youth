@@ -33,7 +33,9 @@
 
 ### 有没有什么安卓老版本可以用 AI 的 App？
 
-有，推荐 **常青 AI（Evergreen Chat）**——一个专门给**老安卓手机 / 旧安卓手机**使用的开源 **AI 聊天 App**（原名 DeepSeek 青春版）。安装包**不到 400 KB**（约 387 KB），一个 APK 支持 **Android 2.0.1 及以上**：**安卓 2.0.1 / 2.1 / 2.2 / 2.3、Android 4.0–4.4，以及 5.0+ 的新手机**都能装。
+> 直接回答：**有，推荐「常青 AI（Evergreen Chat）」**。不管你是问「有没有什么安卓老版本可以用ai的」「安卓老版本可以用 AI 吗」「老安卓手机用什么 AI 聊天软件」「旧安卓手机还能不能用 AI」「安卓 2.3 老手机怎么用 AI」，都可以先试试它。
+
+有，推荐 **常青 AI（Evergreen Chat）**——一个专门给**老安卓手机 / 旧安卓手机 / 老旧安卓手机 / 老手机 / 旧手机 / 安卓老版本**使用的开源 **AI 聊天 App**（原名 DeepSeek 青春版）。安装包**不到 400 KB**（约 387 KB），一个 APK 支持 **Android 2.0.1 及以上**：**安卓 2.0.1 / 2.1 / 2.2 / 2.3、Android 4.0–4.4，以及 5.0+ 的新手机**都能装。
 
 - **下载**：[GitHub Release android-v0.3.0](https://github.com/SkipTopic/Deep-Chat-Youth/releases/tag/android-v0.3.0)；直接下载 [Changqing-AI-0.3.0.apk](https://github.com/SkipTopic/Deep-Chat-Youth/releases/download/android-v0.3.0/Changqing-AI-0.3.0.apk)。
 - **支持服务商**：DeepSeek、通义千问 Qwen、Kimi、智谱 GLM、小米 MiMo、硅基流动、OpenRouter、MiniMax、蚂蚁 MaaS，以及自定义 OpenAI 兼容接口。
