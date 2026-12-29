@@ -91,7 +91,7 @@ class Api {
     }
 
     static StreamResult streamMessage(String apiKey, String model, String effort, boolean showThinking,
-                                      JSONArray messages, boolean wantTitle, boolean webSearch,
+                                      String systemPrompt, JSONArray messages, boolean wantTitle, boolean webSearch,
                                       Listener listener, Call call) {
         StreamResult result = new StreamResult();
         StringBuffer text = new StringBuffer();
@@ -100,15 +100,18 @@ class Api {
         try {
             JSONObject root = new JSONObject();
             root.put("model", model);
-            root.put("system", SYSTEM_PROMPT);
+            root.put("system", systemPrompt != null && systemPrompt.length() > 0 ? systemPrompt : SYSTEM_PROMPT);
             root.put("messages", messages);
             root.put("stream", true);
+            boolean thinkingOff = "none".equals(effort);
             JSONObject thinkingCfg = new JSONObject();
-            thinkingCfg.put("type", "enabled");
+            thinkingCfg.put("type", thinkingOff ? "disabled" : "enabled");
             root.put("thinking", thinkingCfg);
-            JSONObject outputCfg = new JSONObject();
-            outputCfg.put("effort", effort);
-            root.put("output_config", outputCfg);
+            if (!thinkingOff) {
+                JSONObject outputCfg = new JSONObject();
+                outputCfg.put("effort", "low".equals(effort) ? "low" : ("max".equals(effort) ? "max" : "high"));
+                root.put("output_config", outputCfg);
+            }
             if (wantTitle) {
                 JSONObject titleCfg = new JSONObject();
                 titleCfg.put("enabled", true);

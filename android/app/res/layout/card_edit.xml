@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical"
+    android:layout_width="fill_parent"
+    android:layout_height="fill_parent"
+    android:background="#F3F4F8">
+
+    <LinearLayout
+        android:orientation="horizontal"
+        android:layout_width="fill_parent"
+        android:layout_height="48dip"
+        android:background="#FFFFFF"
+        android:gravity="center_vertical"
+        android:paddingLeft="4dip"
+        android:paddingRight="4dip">
+
+        <ImageButton
+            android:id="@+id/btn_back"
+            android:layout_width="40dip"
+            android:layout_height="40dip"
+            android:background="@null"
+            android:src="@drawable/ic_back"
+            android:contentDescription="返回" />
+
+        <TextView
+            android:id="@+id/txt_card_title"
+            android:layout_width="0dip"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:singleLine="true"
+            android:text="添加角色卡"
+            android:textColor="#1F2329"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <View
+            android:layout_width="40dip"
+            android:layout_height="40dip" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="fill_parent"
+        android:layout_height="1px"
+        android:background="#E5E6EB" />
+
+    <ScrollView
+        android:layout_width="fill_parent"
+        android:layout_height="0dip"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:orientation="vertical"
+            android:layout_width="fill_parent"
+            android:layout_height="wrap_content"
+            android:padding="12dip">
+
+            <TextView
+                android:layout_width="fill_parent"
+                android:layout_height="wrap_content"
+                android:text="角色名称"
+                android:textColor="#1F2329"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <EditText
+                android:id="@+id/edit_card_name"
+                android:layout_width="fill_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dip"
+                android:background="@drawable/bg_input"
+                android:hint="例如：福尔摩斯"
+                android:inputType="text"
+                android:padding="12dip"
+                android:singleLine="true"
+                android:textColor="#1F2329"
+                android:textColorHint="#9AA0A6"
+                android:textSize="15sp" />
+
+            <TextView
+                android:layout_width="fill_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dip"
+                android:text="角色提示词"
+                android:textColor="#1F2329"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="fill_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dip"
+                android:text="用几句话描述这个角色的身份、性格和说话方式。提示词会作为系统提示发送给 DeepSeek。"
+                android:textColor="#6B7280"
+                android:textSize="12sp" />
+
+            <EditText
+                android:id="@+id/edit_card_prompt"
+                android:layout_width="fill_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dip"
+                android:background="@drawable/bg_input"
+                android:gravity="top"
+                android:hint="你是一位……请始终用……的语气回答。"
+                android:inputType="textMultiLine"
+                android:minLines="6"
+                android:padding="12dip"
+                android:textColor="#1F2329"
+                android:textColorHint="#9AA0A6"
+                android:textSize="14sp" />
+
+            <LinearLayout
+                android:orientation="horizontal"
+                android:layout_width="fill_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dip">
+
+                <Button
+                    android:id="@+id/btn_save"
+                    android:layout_width="0dip"
+                    android:layout_height="42dip"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_btn_primary"
+                    android:gravity="center"
+                    android:text="保存"
+                    android:textColor="#FFFFFF"
+                    android:textSize="15sp" />
+
+                <Button
+                    android:id="@+id/btn_delete"
+                    android:layout_width="0dip"
+                    android:layout_height="42dip"
+                    android:layout_marginLeft="10dip"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_btn_ghost"
+                    android:gravity="center"
+                    android:text="删除角色"
+                    android:textColor="#D93025"
+                    android:textSize="15sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="fill_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dip"
+                android:text="角色卡只保存在本机 App 私有目录里，卸载即删除。"
+                android:textColor="#8A8F99"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

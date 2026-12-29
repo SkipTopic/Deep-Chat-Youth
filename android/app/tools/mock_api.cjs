@@ -51,8 +51,9 @@ function describeRequest(requestLine, body) {
   const last = msgs[msgs.length - 1] || {}
   const content = last.content
   const tools = (o.tools || []).map((t) => t.name || t.type)
+  const sys = String(o.system || '')
   let summary =
-    `model=${o.model} effort=${(o.output_config || {}).effort} ` +
+    `model=${o.model} effort=${(o.output_config || {}).effort || '-'} ` +
     `thinking=${(o.thinking || {}).type} stream=${o.stream} title=${(o.title || {}).enabled} ` +
     `msgs=${msgs.length} tools=${tools.length ? tools.join(',') : '-'} ` +
     `safety=${(o.safety_check || {}).level || '-'}`
@@ -66,6 +67,10 @@ function describeRequest(requestLine, body) {
     summary += ` last=[${kinds.join(', ')}]`
   } else {
     summary += ` last=${JSON.stringify(String(content || '').slice(0, 60))}`
+  }
+  summary += ` sysLen=${sys.length} sysHead=${JSON.stringify(sys.slice(0, 48))}`
+  if (sys.includes('威尔·卡斯特')) {
+    summary += ` sysTail=${JSON.stringify(sys.slice(-160))}`
   }
   return summary
 }
@@ -100,6 +105,9 @@ function handleStream(conn, body, headers) {
   }
   const tools = (o.tools || []).map((t) => t.name || t.type)
   const hasSearch = tools.includes('deepseek_web_search')
+  const sys = String(o.system || '')
+  const isWill = sys.includes('威尔·卡斯特')
+  const willAccepted = sys.includes('玩家已经表明自己是伊芙琳，你相信她就是你的妻子伊芙琳')
 
   let reply
   if (text.includes('markdown')) {
@@ -115,6 +123,12 @@ function handleStream(conn, body, headers) {
       '公式：$x^2 + y^2 = z^2$'
   } else if (text.includes('refuse')) {
     reply = '这段文字在拒绝时应该被丢弃。'
+  } else if (isWill && text.includes('喜欢')) {
+    const m = text.match(/喜欢(.{1,12})/)
+    const item = m ? m[1].replace(/[。.!！?？，,]/g, '').trim() : '西瓜'
+    reply = `我会记住的。\n[[REMEMBER: 玩家喜欢${item}]]`
+  } else if (isWill && willAccepted) {
+    reply = '伊芙琳……真的是你。我就知道你会来。'
   } else if (text.includes('search') && hasSearch) {
     reply = '这是**联网搜索**后的回答：今天杭州天气晴，约 12 度。\n\n- 来源：示例网页'
   } else if (text.includes('slow')) {
@@ -126,6 +140,8 @@ function handleStream(conn, body, headers) {
     reply = '这是一段比较长的回复，用来检查气泡的自动换行和滚动。\n'.repeat(6) + '结束。'
   } else if (imgLen > 0) {
     reply = `我看到你发的图片了（base64 长度约 ${imgLen} 个字符）。看起来是一张测试图片。`
+  } else if (isWill) {
+    reply = `（威尔沉默片刻）你说：“${text.slice(0, 60)}”。`
   } else {
     reply = `你好！我是 DeepSeek（本地模拟服务器）。你刚才说：“${text.slice(0, 60)}”。`
   }

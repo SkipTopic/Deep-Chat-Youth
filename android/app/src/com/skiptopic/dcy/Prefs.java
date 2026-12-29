@@ -30,11 +30,14 @@ class Prefs {
     }
 
     String getEffort() {
-        return "max".equals(sp.getString("effort", "high")) ? "max" : "high";
+        String v = sp.getString("effort", "high");
+        if ("none".equals(v) || "low".equals(v) || "max".equals(v)) return v;
+        return "high";
     }
 
     void setEffort(String v) {
-        sp.edit().putString("effort", "max".equals(v) ? "max" : "high").commit();
+        if (!"none".equals(v) && !"low".equals(v) && !"max".equals(v)) v = "high";
+        sp.edit().putString("effort", v).commit();
     }
 
     boolean isShowThinking() {
@@ -59,5 +62,13 @@ class Prefs {
 
     void setCurrentConvId(String v) {
         sp.edit().putString("current_conv", v == null ? "" : v).commit();
+    }
+
+    String getCardId() {
+        return sp.getString("card_id", "");
+    }
+
+    void setCardId(String v) {
+        sp.edit().putString("card_id", v == null ? "" : v).commit();
     }
 }

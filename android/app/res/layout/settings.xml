@@ -97,6 +97,53 @@
                 android:paddingLeft="4dip"
                 android:paddingTop="14dip"
                 android:paddingBottom="4dip"
+                android:text="角色"
+                android:textColor="#6B7280"
+                android:textSize="12sp" />
+
+            <LinearLayout
+                android:id="@+id/row_card"
+                android:orientation="horizontal"
+                android:layout_width="fill_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_card"
+                android:gravity="center_vertical"
+                android:padding="12dip">
+
+                <TextView
+                    android:layout_width="0dip"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="角色卡"
+                    android:textColor="#1F2329"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:id="@+id/txt_card_value"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:singleLine="true"
+                    android:text="默认（无角色卡）"
+                    android:textColor="#6B7280"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="fill_parent"
+                android:layout_height="wrap_content"
+                android:paddingLeft="4dip"
+                android:paddingTop="4dip"
+                android:paddingBottom="2dip"
+                android:text="角色卡会改变 AI 的人设和说话方式；可以随时切换，退出 App 后也会记住。也可以添加自己的角色和提示词。"
+                android:textColor="#8A8F99"
+                android:textSize="12sp" />
+
+            <TextView
+                android:layout_width="fill_parent"
+                android:layout_height="wrap_content"
+                android:paddingLeft="4dip"
+                android:paddingTop="14dip"
+                android:paddingBottom="4dip"
                 android:text="对话"
                 android:textColor="#6B7280"
                 android:textSize="12sp" />
@@ -163,10 +210,26 @@
                     android:layout_marginTop="4dip">
 
                     <RadioButton
+                        android:id="@+id/rb_none"
+                        android:layout_width="fill_parent"
+                        android:layout_height="wrap_content"
+                        android:text="无（不思考，回答最快）"
+                        android:textColor="#1F2329"
+                        android:textSize="14sp" />
+
+                    <RadioButton
+                        android:id="@+id/rb_low"
+                        android:layout_width="fill_parent"
+                        android:layout_height="wrap_content"
+                        android:text="低（想得少一些、更快）"
+                        android:textColor="#1F2329"
+                        android:textSize="14sp" />
+
+                    <RadioButton
                         android:id="@+id/rb_high"
                         android:layout_width="fill_parent"
                         android:layout_height="wrap_content"
-                        android:text="high（默认）"
+                        android:text="高（默认）"
                         android:textColor="#1F2329"
                         android:textSize="14sp" />
 
@@ -174,7 +237,7 @@
                         android:id="@+id/rb_max"
                         android:layout_width="fill_parent"
                         android:layout_height="wrap_content"
-                        android:text="max（想得更久、更慢）"
+                        android:text="最高（想得更久、更慢）"
                         android:textColor="#1F2329"
                         android:textSize="14sp" />
                 </RadioGroup>

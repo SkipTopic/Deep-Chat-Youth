@@ -83,6 +83,7 @@ public class ChatActivity extends Activity {
 
     private volatile boolean generating = false;
     private Api.Call currentCall;
+    private String streamCardId = "";
     private Msg pendingMsg;
     private LinearLayout pendingBubble;
     private TextView pendingTextView;
@@ -91,6 +92,7 @@ public class ChatActivity extends Activity {
     private boolean keyPromptShown = false;
     private boolean clockWarned = false;
     private boolean renderedShowThinking = false;
+    private String debugPrefill;
     private int screenWidth;
 
     // Streaming text/thinking arrives much faster than the screen needs to refresh on
@@ -137,6 +139,10 @@ public class ChatActivity extends Activity {
         scrollView = (ScrollView) findViewById(R.id.scroll);
         messagesView = (LinearLayout) findViewById(R.id.messages);
         editInput = (EditText) findViewById(R.id.edit_input);
+        if (debugPrefill != null) {
+            editInput.setText(debugPrefill);
+            editInput.setSelection(editInput.getText().length());
+        }
         btnSend = (Button) findViewById(R.id.btn_send);
         btnMic = (ImageButton) findViewById(R.id.btn_mic);
         btnTalk = (Button) findViewById(R.id.btn_talk);
@@ -411,9 +417,20 @@ public class ChatActivity extends Activity {
         }, "dcy-asr").start();
     }
 
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        applyDebugIntent(intent);
+        if (debugPrefill != null && editInput != null) {
+            editInput.setText(debugPrefill);
+            editInput.setSelection(editInput.getText().length());
+        }
+    }
+
     /** Debug only: lets tests point the app at a local mock server. */
     private void applyDebugIntent(Intent it) {
         Api.resetDefaults();
+        debugPrefill = null;
         if (it == null) return;
         String h = it.getStringExtra("dcy_host");
         String p = it.getStringExtra("dcy_port");
@@ -423,6 +440,17 @@ public class ChatActivity extends Activity {
             try { Api.port = Integer.parseInt(p); } catch (Throwable ignore) {}
         }
         if (insec != null && ("1".equals(insec) || "true".equals(insec))) Api.insecure = true;
+        String prefillHex = it.getStringExtra("dcy_prefill_hex");
+        if (prefillHex != null && prefillHex.length() >= 2 && prefillHex.length() % 2 == 0) {
+            try {
+                byte[] data = new byte[prefillHex.length() / 2];
+                for (int i = 0; i < data.length; i++) {
+                    data[i] = (byte) Integer.parseInt(prefillHex.substring(i * 2, i * 2 + 2), 16);
+                }
+                debugPrefill = new String(data, "UTF-8");
+            } catch (Throwable ignore) {
+            }
+        }
     }
 
     protected void onResume() {
@@ -492,7 +520,10 @@ public class ChatActivity extends Activity {
         updateTitle();
         if (conv.messages.isEmpty()) {
             TextView hint = new TextView(this);
-            hint.setText("发条消息，开始和 DeepSeek 聊天吧");
+            Cards.Card activeCard = Cards.active(this, prefs);
+            hint.setText(Cards.DEFAULT_ID.equals(activeCard.id)
+                    ? "发条消息，开始和 DeepSeek 聊天吧"
+                    : "发条消息，开始和" + activeCard.name + "聊天吧");
             hint.setTextColor(COLOR_HINT);
             hint.setTextSize(13);
             hint.setGravity(Gravity.CENTER);
@@ -671,15 +702,28 @@ public class ChatActivity extends Activity {
         editInput.setText("");
         clearAttachment();
 
+        final Cards.Card card = Cards.active(this, prefs);
+        final Cards.Turn turn = Cards.beginTurn(this, card, conv, text);
+
         final Msg aiMsg = new Msg();
         aiMsg.role = Msg.ROLE_AI;
         aiMsg.ts = System.currentTimeMillis();
+        if (turn.localReply != null) {
+            // Scripted character reply (self-awareness test / "你变了"): no API call needed.
+            aiMsg.text = turn.localReply;
+            conv.messages.add(aiMsg);
+            Store.save(this, conv);
+            addBubble(aiMsg, false);
+            scrollToBottom();
+            return;
+        }
         conv.messages.add(aiMsg);
         Store.save(this, conv);
         addBubble(aiMsg, true);
         scrollToBottom();
 
         generating = true;
+        streamCardId = card.id;
         setSendingUi(true);
 
         final JSONArray messages;
@@ -689,6 +733,7 @@ public class ChatActivity extends Activity {
             finishWithError(aiMsg, "构造请求失败：" + t.getMessage());
             return;
         }
+        final String systemPrompt = Cards.buildSystemPrompt(this, card, conv, turn);
         final String effort = prefs.getEffort();
         final boolean showThinking = prefs.isShowThinking();
         final boolean titleWanted = wantTitle;
@@ -699,7 +744,7 @@ public class ChatActivity extends Activity {
 
         new Thread(new Runnable() {
             public void run() {
-                Api.StreamResult res = Api.streamMessage(key, model, effort, showThinking, messages,
+                Api.StreamResult res = Api.streamMessage(key, model, effort, showThinking, systemPrompt, messages,
                         titleWanted, webSearch, new Api.Listener() {
                             public void onThinking(final String full) {
                                 ui.post(new Runnable() {
@@ -817,8 +862,10 @@ public class ChatActivity extends Activity {
 
     private void onStreamText(String fullText) {
         if (pendingMsg == null) return;
-        pendingMsg.text = fullText;
-        latestStreamText = fullText;
+        String shown = Cards.WILL_ID.equals(streamCardId)
+                ? Cards.stripMemoryTagsStreaming(fullText) : fullText;
+        pendingMsg.text = shown;
+        latestStreamText = shown;
         if (!streamTextScheduled) {
             streamTextScheduled = true;
             ui.postDelayed(flushStreamText, STREAM_REFRESH_MS);
@@ -859,6 +906,7 @@ public class ChatActivity extends Activity {
     private void finishWithError(Msg aiMsg, String error) {
         generating = false;
         currentCall = null;
+        streamCardId = "";
         setSendingUi(false);
         resetStreamFlush();
         aiMsg.errMsg = error;
@@ -877,6 +925,8 @@ public class ChatActivity extends Activity {
     private void finishStreaming(Msg aiMsg, Api.StreamResult res) {
         generating = false;
         currentCall = null;
+        String cardIdForReply = streamCardId;
+        streamCardId = "";
         setSendingUi(false);
         resetStreamFlush();
 
@@ -886,6 +936,10 @@ public class ChatActivity extends Activity {
             aiMsg.text = "你好，这个问题我暂时无法回答，让我们换个话题再聊聊吧。";
             aiMsg.thinking = "";
             aiMsg.refused = true;
+        } else if (Cards.WILL_ID.equals(cardIdForReply)) {
+            Cards.Parsed parsed = Cards.extractMemories(aiMsg.text);
+            aiMsg.text = parsed.text;
+            Cards.addMemories(this, Cards.WILL_ID, parsed.memories);
         }
 
         if (res.stopped && aiMsg.text.length() == 0) {

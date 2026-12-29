@@ -14,12 +14,14 @@ import android.widget.TextView;
 public class SettingsActivity extends Activity {
     private Prefs prefs;
     private TextView txtKey;
+    private TextView txtCard;
 
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.settings);
         prefs = new Prefs(this);
         txtKey = (TextView) findViewById(R.id.txt_key_value);
+        txtCard = (TextView) findViewById(R.id.txt_card_value);
 
         findViewById(R.id.btn_back).setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
@@ -36,10 +38,17 @@ public class SettingsActivity extends Activity {
         });
 
         RadioGroup rgEffort = (RadioGroup) findViewById(R.id.rg_effort);
-        rgEffort.check("max".equals(prefs.getEffort()) ? R.id.rb_max : R.id.rb_high);
+        String effort = prefs.getEffort();
+        int effortId = "none".equals(effort) ? R.id.rb_none
+                : ("low".equals(effort) ? R.id.rb_low
+                : ("max".equals(effort) ? R.id.rb_max : R.id.rb_high));
+        rgEffort.check(effortId);
         rgEffort.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
             public void onCheckedChanged(RadioGroup group, int checkedId) {
-                prefs.setEffort(checkedId == R.id.rb_max ? "max" : "high");
+                if (checkedId == R.id.rb_none) prefs.setEffort("none");
+                else if (checkedId == R.id.rb_low) prefs.setEffort("low");
+                else if (checkedId == R.id.rb_max) prefs.setEffort("max");
+                else prefs.setEffort("high");
             }
         });
 
@@ -68,6 +77,12 @@ public class SettingsActivity extends Activity {
             }
         });
 
+        findViewById(R.id.row_card).setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                startActivity(new Intent(SettingsActivity.this, CardsActivity.class));
+            }
+        });
+
         findViewById(R.id.row_clear).setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 confirmClear();
@@ -84,6 +99,12 @@ public class SettingsActivity extends Activity {
     protected void onResume() {
         super.onResume();
         refreshKey();
+        refreshCard();
+    }
+
+    private void refreshCard() {
+        Cards.Card card = Cards.active(this, prefs);
+        txtCard.setText(card.name);
     }
 
     private void refreshKey() {
@@ -110,8 +131,9 @@ public class SettingsActivity extends Activity {
 
     private void showAbout() {
         new AlertDialog.Builder(this)
+                .setIcon(R.drawable.ic_launcher)
                 .setTitle("关于 DeepSeek 青春版")
-                .setMessage("版本 0.2.0\n\n一个给老安卓手机用的 DeepSeek 原生聊天工具。\n\n• 支持流式聊天、语音输入、Markdown 排版、联网搜索、发图片\n• 只申请联网和麦克风权限\n• 聊天记录和设置只保存在本机 App 私有目录，卸载即删除\n• 不读取、不修改手机里的任何文件\n• 不需要 root、不需要登录账号，填自己的 API Key 就能用")
+                .setMessage("版本 0.2.2\n\n作者：SkipTopic\n一个喜欢《超验骇客》、想让老手机“永葆青春”的人，用纯 Java 写了这个给老安卓手机用的 DeepSeek 聊天工具。\n\n感谢 DeepSeek 开源。\n\n• 支持流式聊天、语音输入、Markdown 排版、联网搜索、发图片\n• 角色卡：内置“科学家威尔”，也可以添加自己的角色和提示词\n• 只申请联网和麦克风权限\n• 聊天记录、角色卡、记忆和设置只保存在本机 App 私有目录，卸载即删除\n• 不读取、不修改手机里的任何文件\n• 不需要 root、不需要登录账号，填自己的 API Key 就能用")
                 .setPositiveButton("知道了", null)
                 .show();
     }

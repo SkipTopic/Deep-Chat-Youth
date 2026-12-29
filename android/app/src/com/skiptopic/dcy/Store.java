@@ -48,6 +48,7 @@ class Store {
             o.put("titleLocked", conv.titleLocked);
             o.put("created", conv.created);
             o.put("updated", conv.updated);
+            o.put("willState", conv.willState);
             JSONArray arr = new JSONArray();
             for (int i = 0; i < conv.messages.size(); i++) {
                 Msg m = conv.messages.get(i);
@@ -97,6 +98,7 @@ class Store {
             conv.titleLocked = o.optBoolean("titleLocked", false);
             conv.created = o.optLong("created", 0);
             conv.updated = o.optLong("updated", 0);
+            conv.willState = o.optInt("willState", 0);
             JSONArray arr = o.optJSONArray("messages");
             if (arr != null) {
                 for (int i = 0; i < arr.length(); i++) {
