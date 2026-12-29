@@ -9,6 +9,8 @@
 > 个人开源项目，不是 DeepSeek 官方产品；需要自备所选服务商的 API Key。
 >
 > **当前版本 v0.3.0 已发布**：应用已正式更名为 **常青 AI（Evergreen Chat）**（原名 DeepSeek 青春版），支持 10 家服务商 / 多模型，下载见下方。
+>
+> **问答落地页 / 官网**：<https://skiptopic.github.io/Deep-Chat-Youth/>（专为“有没有什么安卓老版本可以用 AI 的 App？”等搜索准备的图文问答页）
 
 ## 📥 下载（v0.3.0 正式发布）
 
