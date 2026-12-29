@@ -1,0 +1,107 @@
+package com.skiptopic.dcy;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.os.Bundle;
+import android.view.View;
+import android.widget.CheckBox;
+import android.widget.CompoundButton;
+import android.widget.RadioGroup;
+import android.widget.TextView;
+
+public class SettingsActivity extends Activity {
+    private Prefs prefs;
+    private TextView txtKey;
+
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.settings);
+        prefs = new Prefs(this);
+        txtKey = (TextView) findViewById(R.id.txt_key_value);
+
+        findViewById(R.id.btn_back).setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                finish();
+            }
+        });
+
+        RadioGroup rgModel = (RadioGroup) findViewById(R.id.rg_model);
+        rgModel.check(Api.MODEL_PRO.equals(prefs.getModel()) ? R.id.rb_pro : R.id.rb_flash);
+        rgModel.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+            public void onCheckedChanged(RadioGroup group, int checkedId) {
+                prefs.setModel(checkedId == R.id.rb_pro ? Api.MODEL_PRO : Api.MODEL_FLASH);
+            }
+        });
+
+        RadioGroup rgEffort = (RadioGroup) findViewById(R.id.rg_effort);
+        rgEffort.check("max".equals(prefs.getEffort()) ? R.id.rb_max : R.id.rb_high);
+        rgEffort.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+            public void onCheckedChanged(RadioGroup group, int checkedId) {
+                prefs.setEffort(checkedId == R.id.rb_max ? "max" : "high");
+            }
+        });
+
+        CheckBox cb = (CheckBox) findViewById(R.id.cb_thinking);
+        cb.setChecked(prefs.isShowThinking());
+        cb.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                prefs.setShowThinking(isChecked);
+            }
+        });
+
+        findViewById(R.id.row_key).setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                startActivity(new Intent(SettingsActivity.this, KeyActivity.class));
+            }
+        });
+
+        findViewById(R.id.row_clear).setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                confirmClear();
+            }
+        });
+
+        findViewById(R.id.row_about).setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                showAbout();
+            }
+        });
+    }
+
+    protected void onResume() {
+        super.onResume();
+        refreshKey();
+    }
+
+    private void refreshKey() {
+        String k = prefs.getApiKey();
+        if (k.length() == 0) txtKey.setText("未设置");
+        else if (k.length() <= 8) txtKey.setText("已设置");
+        else txtKey.setText(k.substring(0, 3) + "…" + k.substring(k.length() - 4));
+    }
+
+    private void confirmClear() {
+        new AlertDialog.Builder(this)
+                .setTitle("清空所有聊天记录")
+                .setMessage("清空后无法恢复，确定要清空吗？")
+                .setPositiveButton("清空", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) {
+                        Store.deleteAll(SettingsActivity.this);
+                        prefs.setCurrentConvId("");
+                        Ui.toast(SettingsActivity.this, "已清空所有聊天记录");
+                    }
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void showAbout() {
+        new AlertDialog.Builder(this)
+                .setTitle("关于 DeepSeek 青春版")
+                .setMessage("版本 0.1.0\n\n一个给老安卓手机用的 DeepSeek 原生聊天工具。\n\n• 只申请联网权限\n• 聊天记录和设置只保存在本机 App 私有目录，卸载即删除\n• 不读取、不修改手机里的任何文件\n• 不需要 root、不需要登录账号，填自己的 API Key 就能用")
+                .setPositiveButton("知道了", null)
+                .show();
+    }
+}

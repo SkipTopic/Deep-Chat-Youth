@@ -1,0 +1,260 @@
+package com.skiptopic.dcy;
+
+import java.io.InputStream;
+import java.util.HashMap;
+import java.util.Map;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * DeepSeek Anthropic-compatible Messages API (streaming SSE) over the
+ * pure-Java TLS connection. No Android classes are used here.
+ */
+class Api {
+    static final String DEFAULT_HOST = "api.deepseek.com";
+    static String host = DEFAULT_HOST;
+    static int port = 443;
+    static boolean insecure = false; // debug only: local mock server
+
+    static final String MODEL_FLASH = "deepseek-flash";
+    static final String MODEL_PRO = "deepseek-v4-pro";
+    static final String SYSTEM_PROMPT = "该助手为DeepSeek，由深度求索公司创造。";
+
+    private Api() {}
+
+    static void resetDefaults() {
+        host = DEFAULT_HOST;
+        port = 443;
+        insecure = false;
+    }
+
+    static class Call {
+        volatile HttpClient.Response resp;
+        volatile java.net.Socket sock;
+        volatile boolean aborted;
+
+        void abort() {
+            aborted = true;
+            HttpClient.Response r = resp;
+            if (r != null) r.close();
+            java.net.Socket s = sock;
+            if (s != null) {
+                try { s.close(); } catch (Throwable ignore) {}
+            }
+        }
+    }
+
+    static class StreamResult {
+        String text = "";
+        String thinking = "";
+        String title;
+        String error;
+        boolean stopped;
+        int code;
+    }
+
+    interface Listener {
+        void onThinking(String fullThinking);
+        void onText(String fullText);
+        void onTitle(String title);
+    }
+
+    /** Returns null when the key works, otherwise a message for the user. */
+    static String verifyKey(String key) {
+        Map<String, String> h = new HashMap<String, String>();
+        h.put("Authorization", "Bearer " + key);
+        h.put("Accept", "application/json");
+        HttpClient.Response resp = null;
+        try {
+            resp = HttpClient.request(host, port, insecure, "GET", "/models", h, null, 15000, 20000);
+            String body = resp.readBodyText(4096);
+            if (resp.code == 200) return null;
+            if (resp.code == 401) return "API Key 无效（401）";
+            return "HTTP " + resp.code + errorFromBody(body);
+        } catch (Throwable t) {
+            return friendlyError(t);
+        } finally {
+            if (resp != null) resp.close();
+        }
+    }
+
+    static StreamResult streamMessage(String apiKey, String model, String effort, boolean showThinking,
+                                      JSONArray messages, boolean wantTitle, Listener listener, Call call) {
+        StreamResult result = new StreamResult();
+        StringBuffer text = new StringBuffer();
+        StringBuffer thinking = new StringBuffer();
+        HttpClient.Response resp = null;
+        try {
+            JSONObject root = new JSONObject();
+            root.put("model", model);
+            root.put("system", SYSTEM_PROMPT);
+            root.put("messages", messages);
+            root.put("stream", true);
+            JSONObject thinkingCfg = new JSONObject();
+            thinkingCfg.put("type", "enabled");
+            root.put("thinking", thinkingCfg);
+            JSONObject outputCfg = new JSONObject();
+            outputCfg.put("effort", effort);
+            root.put("output_config", outputCfg);
+            if (wantTitle) {
+                JSONObject titleCfg = new JSONObject();
+                titleCfg.put("enabled", true);
+                root.put("title", titleCfg);
+            }
+            byte[] bodyBytes = root.toString().getBytes("UTF-8");
+
+            Map<String, String> h = new HashMap<String, String>();
+            h.put("x-api-key", apiKey);
+            h.put("Content-Type", "application/json");
+            h.put("Accept", "text/event-stream");
+
+            resp = HttpClient.request(host, port, insecure, "POST", "/anthropic/v1/messages", h,
+                    bodyBytes, 15000, 120000, call);
+            call.resp = resp;
+            call.sock = null;
+            result.code = resp.code;
+            if (call.aborted) {
+                result.stopped = true;
+                return result;
+            }
+            if (resp.code != 200) {
+                String body = resp.readBodyText(4096);
+                result.error = httpError(resp.code, body);
+                return result;
+            }
+            String ct = resp.header("content-type");
+            if (ct == null || ct.toLowerCase().indexOf("text/event-stream") < 0) {
+                String body = resp.readBodyText(2048);
+                result.error = "服务器返回的不是流式数据（HTTP " + resp.code + "）" + errorFromBody(body);
+                return result;
+            }
+            InputStream in = resp.body;
+            while (true) {
+                HttpClient.SseEvent ev = HttpClient.nextSseEvent(in);
+                if (ev == null) {
+                    if (call.aborted) result.stopped = true;
+                    else if (result.error == null) result.error = "连接中断，回复可能不完整";
+                    break;
+                }
+                if (ev.data == null || ev.data.length() == 0) continue;
+                JSONObject obj;
+                try {
+                    obj = new JSONObject(ev.data);
+                } catch (Throwable pe) {
+                    continue;
+                }
+                String type = obj.optString("type", ev.event != null ? ev.event : "");
+                if (obj.has("error") && !obj.isNull("error")) {
+                    JSONObject err = obj.optJSONObject("error");
+                    result.error = err != null ? err.optString("message", "服务端错误")
+                            : obj.optString("error", "服务端错误");
+                    break;
+                }
+                if ("error".equals(type) || "error".equals(ev.event)) {
+                    result.error = ev.data;
+                    break;
+                }
+                if ("content_block_start".equals(type)) {
+                    JSONObject cb = obj.optJSONObject("content_block");
+                    if (cb != null) {
+                        String ctype = cb.optString("type");
+                        if ("thinking".equals(ctype)) {
+                            String th = cb.optString("thinking", "");
+                            if (th.length() > 0) {
+                                thinking.append(th);
+                                if (showThinking && listener != null) listener.onThinking(thinking.toString());
+                            }
+                        } else if ("text".equals(ctype)) {
+                            String tx = cb.optString("text", "");
+                            if (tx.length() > 0) {
+                                text.append(tx);
+                                if (listener != null) listener.onText(text.toString());
+                            }
+                        }
+                    }
+                } else if ("content_block_delta".equals(type)) {
+                    JSONObject d = obj.optJSONObject("delta");
+                    if (d != null) {
+                        String dtype = d.optString("type");
+                        if ("text_delta".equals(dtype)) {
+                            String tx = d.optString("text", "");
+                            if (tx.length() > 0) {
+                                text.append(tx);
+                                if (listener != null) listener.onText(text.toString());
+                            }
+                        } else if ("thinking_delta".equals(dtype)) {
+                            String th = d.optString("thinking", "");
+                            if (th.length() > 0) {
+                                thinking.append(th);
+                                if (showThinking && listener != null) listener.onThinking(thinking.toString());
+                            }
+                        }
+                    }
+                } else if ("message_delta".equals(type)) {
+                    JSONObject d = obj.optJSONObject("delta");
+                    if (d != null) {
+                        String title = d.optString("title", "");
+                        if (title != null && title.trim().length() > 0) {
+                            result.title = title.trim();
+                            if (listener != null) listener.onTitle(result.title);
+                        }
+                    }
+                } else if ("message_stop".equals(type)) {
+                    break;
+                }
+            }
+            if (call.aborted) result.stopped = true;
+            return result;
+        } catch (Throwable t) {
+            if (call.aborted) {
+                result.stopped = true;
+            } else {
+                result.error = friendlyError(t);
+            }
+            return result;
+        } finally {
+            result.text = text.toString();
+            result.thinking = thinking.toString();
+            if (resp != null) resp.close();
+        }
+    }
+
+    static String httpError(int code, String body) {
+        String extra = errorFromBody(body);
+        if (code == 401) return "API Key 无效或已失效（401）" + extra;
+        if (code == 402) return "账户余额不足（402）" + extra;
+        if (code == 429) return "请求太频繁或额度受限（429）" + extra;
+        if (code == 400) return "请求参数有误（400）" + extra;
+        if (code == 500 || code == 502 || code == 503 || code == 504) {
+            return "DeepSeek 服务器暂时不可用（" + code + "）" + extra;
+        }
+        return "请求失败（HTTP " + code + "）" + extra;
+    }
+
+    static String errorFromBody(String body) {
+        if (body == null) return "";
+        try {
+            JSONObject o = new JSONObject(body);
+            JSONObject e = o.optJSONObject("error");
+            if (e != null) {
+                String m = e.optString("message", "");
+                if (m.length() > 0) return "：" + m;
+            }
+            String m2 = o.optString("message", "");
+            if (m2.length() > 0) return "：" + m2;
+        } catch (Throwable ignore) {
+        }
+        return "";
+    }
+
+    static String friendlyError(Throwable t) {
+        String m = t.getMessage();
+        if (m == null) m = "";
+        if (t instanceof java.net.UnknownHostException) return "无法解析域名，请检查网络";
+        if (t instanceof java.net.SocketTimeoutException) return "网络超时，请检查网络后重试";
+        if (t instanceof java.net.ConnectException) return "连接不上服务器，请检查网络";
+        if (m.indexOf("证书校验失败") >= 0) return m + "（请检查手机日期是否正确）";
+        return "网络错误：" + t.getClass().getSimpleName() + (m.length() > 0 ? " " + m : "");
+    }
+}

@@ -9,3 +9,21 @@ build/
 .env.*
 !.env.example
 tmp/
+
+# Android connect-test local artifacts (APK output dist/ and build/ are covered above)
+android/connect-test/keystore/
+android/connect-test/tools/out/
+
+# DeepSeek Youth app local artifacts (dist/ and build/ are covered above)
+android/app/keystore/
+android/app/tools/out/
+android/app/tools/test_image.jpg
+android/app/tools/mock_cert.pem
+android/app/tools/mock_key.pem
+android/app/tools/__pycache__/
+
+# Local-only test artifacts and personal design sketches (kept on the author's machine)
+android/app/test-shots/
+android/connect-test/test-shots/
+android/connect-test/test-results/
+手绘示意图/

@@ -1,0 +1,252 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical"
+    android:layout_width="fill_parent"
+    android:layout_height="fill_parent"
+    android:background="#F3F4F8">
+
+    <LinearLayout
+        android:orientation="horizontal"
+        android:layout_width="fill_parent"
+        android:layout_height="48dip"
+        android:background="#FFFFFF"
+        android:gravity="center_vertical"
+        android:paddingLeft="4dip"
+        android:paddingRight="4dip">
+
+        <ImageButton
+            android:id="@+id/btn_back"
+            android:layout_width="40dip"
+            android:layout_height="40dip"
+            android:background="@null"
+            android:src="@drawable/ic_back"
+            android:contentDescription="返回" />
+
+        <TextView
+            android:layout_width="0dip"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:singleLine="true"
+            android:text="设置"
+            android:textColor="#1F2329"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <View
+            android:layout_width="40dip"
+            android:layout_height="40dip" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="fill_parent"
+        android:layout_height="1px"
+        android:background="#E5E6EB" />
+
+    <ScrollView
+        android:layout_width="fill_parent"
+        android:layout_height="0dip"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:orientation="vertical"
+            android:layout_width="fill_parent"
+            android:layout_height="wrap_content"
+            android:padding="8dip">
+
+            <TextView
+                android:layout_width="fill_parent"
+                android:layout_height="wrap_content"
+                android:paddingLeft="4dip"
+                android:paddingTop="6dip"
+                android:paddingBottom="4dip"
+                android:text="账号"
+                android:textColor="#6B7280"
+                android:textSize="12sp" />
+
+            <LinearLayout
+                android:id="@+id/row_key"
+                android:orientation="horizontal"
+                android:layout_width="fill_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_card"
+                android:gravity="center_vertical"
+                android:padding="12dip">
+
+                <TextView
+                    android:layout_width="0dip"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="API Key"
+                    android:textColor="#1F2329"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:id="@+id/txt_key_value"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:singleLine="true"
+                    android:text="未设置"
+                    android:textColor="#6B7280"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="fill_parent"
+                android:layout_height="wrap_content"
+                android:paddingLeft="4dip"
+                android:paddingTop="14dip"
+                android:paddingBottom="4dip"
+                android:text="对话"
+                android:textColor="#6B7280"
+                android:textSize="12sp" />
+
+            <LinearLayout
+                android:orientation="vertical"
+                android:layout_width="fill_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_card"
+                android:padding="12dip">
+
+                <TextView
+                    android:layout_width="fill_parent"
+                    android:layout_height="wrap_content"
+                    android:text="模型"
+                    android:textColor="#1F2329"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <RadioGroup
+                    android:id="@+id/rg_model"
+                    android:orientation="vertical"
+                    android:layout_width="fill_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dip">
+
+                    <RadioButton
+                        android:id="@+id/rb_flash"
+                        android:layout_width="fill_parent"
+                        android:layout_height="wrap_content"
+                        android:text="deepseek-flash（默认，支持思考与图片）"
+                        android:textColor="#1F2329"
+                        android:textSize="14sp" />
+
+                    <RadioButton
+                        android:id="@+id/rb_pro"
+                        android:layout_width="fill_parent"
+                        android:layout_height="wrap_content"
+                        android:text="deepseek-v4-pro（不支持图片）"
+                        android:textColor="#1F2329"
+                        android:textSize="14sp" />
+                </RadioGroup>
+
+                <View
+                    android:layout_width="fill_parent"
+                    android:layout_height="1px"
+                    android:layout_marginTop="8dip"
+                    android:layout_marginBottom="8dip"
+                    android:background="#EEF0F4" />
+
+                <TextView
+                    android:layout_width="fill_parent"
+                    android:layout_height="wrap_content"
+                    android:text="思考强度"
+                    android:textColor="#1F2329"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <RadioGroup
+                    android:id="@+id/rg_effort"
+                    android:orientation="vertical"
+                    android:layout_width="fill_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dip">
+
+                    <RadioButton
+                        android:id="@+id/rb_high"
+                        android:layout_width="fill_parent"
+                        android:layout_height="wrap_content"
+                        android:text="high（默认）"
+                        android:textColor="#1F2329"
+                        android:textSize="14sp" />
+
+                    <RadioButton
+                        android:id="@+id/rb_max"
+                        android:layout_width="fill_parent"
+                        android:layout_height="wrap_content"
+                        android:text="max（想得更久、更慢）"
+                        android:textColor="#1F2329"
+                        android:textSize="14sp" />
+                </RadioGroup>
+
+                <View
+                    android:layout_width="fill_parent"
+                    android:layout_height="1px"
+                    android:layout_marginTop="8dip"
+                    android:layout_marginBottom="8dip"
+                    android:background="#EEF0F4" />
+
+                <CheckBox
+                    android:id="@+id/cb_thinking"
+                    android:layout_width="fill_parent"
+                    android:layout_height="wrap_content"
+                    android:text="显示思考过程（默认关闭）"
+                    android:textColor="#1F2329"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="fill_parent"
+                android:layout_height="wrap_content"
+                android:paddingLeft="4dip"
+                android:paddingTop="14dip"
+                android:paddingBottom="4dip"
+                android:text="数据"
+                android:textColor="#6B7280"
+                android:textSize="12sp" />
+
+            <LinearLayout
+                android:id="@+id/row_clear"
+                android:orientation="horizontal"
+                android:layout_width="fill_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_card"
+                android:gravity="center_vertical"
+                android:padding="12dip">
+
+                <TextView
+                    android:layout_width="fill_parent"
+                    android:layout_height="wrap_content"
+                    android:text="清空所有聊天记录"
+                    android:textColor="#D93025"
+                    android:textSize="15sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/row_about"
+                android:orientation="horizontal"
+                android:layout_width="fill_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dip"
+                android:background="@drawable/bg_card"
+                android:gravity="center_vertical"
+                android:padding="12dip">
+
+                <TextView
+                    android:layout_width="fill_parent"
+                    android:layout_height="wrap_content"
+                    android:text="关于 DeepSeek 青春版"
+                    android:textColor="#1F2329"
+                    android:textSize="15sp" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="fill_parent"
+                android:layout_height="wrap_content"
+                android:padding="8dip"
+                android:text="聊天记录只保存在本机 App 的私有目录，卸载即删除。App 只申请联网权限，不读取、不修改手机里的文件。"
+                android:textColor="#8A8F99"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>
