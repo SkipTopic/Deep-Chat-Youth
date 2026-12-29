@@ -92,4 +92,23 @@ Draw-Segment $g 2.0 $COLOR_SOFT 12 5 12 19
 Draw-Segment $g 2.0 $COLOR_SOFT 5 12 19 12
 $g.Dispose(); Save-Sizes $bmp "ic_add"; $bmp.Dispose()
 
+# 6. mic: capsule outline + arc stand
+$c = New-Master; $bmp = $c[0]; $g = $c[1]
+$path = New-Object System.Drawing.Drawing2D.GraphicsPath
+$x = 9.2 * $S; $y = 3.6 * $S; $w = 5.6 * $S; $h = 9.8 * $S; $rad = 2.8 * $S
+$path.AddArc([single]$x, [single]$y, [single]($rad * 2), [single]($rad * 2), 180, 90)
+$path.AddArc([single]($x + $w - $rad * 2), [single]$y, [single]($rad * 2), [single]($rad * 2), 270, 90)
+$path.AddArc([single]($x + $w - $rad * 2), [single]($y + $h - $rad * 2), [single]($rad * 2), [single]($rad * 2), 0, 90)
+$path.AddArc([single]$x, [single]($y + $h - $rad * 2), [single]($rad * 2), [single]($rad * 2), 90, 90)
+$path.CloseFigure()
+$pen = New-Pen 1.8 $COLOR
+$g.DrawPath($pen, $path)
+$pen.Dispose(); $path.Dispose()
+$pen = New-Pen 1.8 $COLOR
+$g.DrawArc($pen, [single](7.2 * $S), [single](7.0 * $S), [single](9.6 * $S), [single](10.6 * $S), 10, 160)
+$pen.Dispose()
+Draw-Segment $g 1.8 $COLOR 12 17.6 12 20.0
+Draw-Segment $g 1.8 $COLOR 8.8 20.0 15.2 20.0
+$g.Dispose(); Save-Sizes $bmp "ic_mic"; $bmp.Dispose()
+
 Write-Host "icons generated"

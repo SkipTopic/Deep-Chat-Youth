@@ -37,6 +37,14 @@
             android:textStyle="bold" />
 
         <ImageButton
+            android:id="@+id/btn_mic"
+            android:layout_width="40dip"
+            android:layout_height="40dip"
+            android:background="@null"
+            android:src="@drawable/ic_mic"
+            android:contentDescription="语音输入" />
+
+        <ImageButton
             android:id="@+id/btn_menu"
             android:layout_width="40dip"
             android:layout_height="40dip"
@@ -134,6 +142,19 @@
             android:background="@null"
             android:src="@drawable/ic_add"
             android:contentDescription="发送图片" />
+
+        <Button
+            android:id="@+id/btn_talk"
+            android:layout_width="0dip"
+            android:layout_height="42dip"
+            android:layout_weight="1"
+            android:background="@drawable/bg_btn_ghost"
+            android:gravity="center"
+            android:text="按住说话"
+            android:textColor="#4D6BFE"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
 
         <EditText
             android:id="@+id/edit_input"

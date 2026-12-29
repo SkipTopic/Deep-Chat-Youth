@@ -13,15 +13,19 @@ import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.provider.MediaStore;
 import android.text.ClipboardManager;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -31,8 +35,11 @@ public class ChatActivity extends Activity {
     private static final int REQ_KEY = 1;
     private static final int REQ_CAMERA = 2;
     private static final int REQ_GALLERY = 3;
+    private static final int REQ_RECORD_PERM = 10;
     private static final int MAX_IMAGE_SIDE = 768;
     private static final int THUMB_SIDE = 220;
+    private static final int COLOR_PRIMARY = 0xFF4D6BFE;
+    private static final int COLOR_ICON = 0xFF22262E;
 
     private static final int COLOR_TEXT = 0xFF1F2329;
     private static final int COLOR_SUB = 0xFF6B7280;
@@ -47,12 +54,32 @@ public class ChatActivity extends Activity {
     private LinearLayout messagesView;
     private EditText editInput;
     private Button btnSend;
+    private ImageButton btnMic;
+    private Button btnTalk;
     private TextView txtTitle;
     private LinearLayout attachBar;
     private ImageView attachThumb;
 
     private String attachedImage;
     private Bitmap attachedBitmap;
+
+    private boolean voiceMode = false;
+    private VoiceRecorder recorder;
+    private boolean recordingHold = false;
+    private boolean transcribing = false;
+    private Api.Call transcribeCall;
+    private final Runnable voiceTick = new Runnable() {
+        public void run() {
+            if (!recordingHold || recorder == null) return;
+            if (recorder.isLimitReached() || recorder.elapsedMs() >= VoiceRecorder.MAX_SECONDS * 1000L) {
+                finishVoiceHold();
+                return;
+            }
+            int sec = (int) (recorder.elapsedMs() / 1000);
+            btnTalk.setText("松开 结束（" + sec + " 秒）");
+            ui.postDelayed(this, 250);
+        }
+    };
 
     private volatile boolean generating = false;
     private Api.Call currentCall;
@@ -83,7 +110,7 @@ public class ChatActivity extends Activity {
             latestStreamText = null;
             boolean follow = isNearBottom();
             pendingTextView.setTextColor(COLOR_TEXT);
-            pendingTextView.setText(t);
+            pendingTextView.setText(Markdown.render(t));
             if (follow) scrollToBottom();
         }
     };
@@ -111,6 +138,8 @@ public class ChatActivity extends Activity {
         messagesView = (LinearLayout) findViewById(R.id.messages);
         editInput = (EditText) findViewById(R.id.edit_input);
         btnSend = (Button) findViewById(R.id.btn_send);
+        btnMic = (ImageButton) findViewById(R.id.btn_mic);
+        btnTalk = (Button) findViewById(R.id.btn_talk);
         txtTitle = (TextView) findViewById(R.id.txt_title);
         attachBar = (LinearLayout) findViewById(R.id.attach_bar);
         attachThumb = (ImageView) findViewById(R.id.attach_thumb);
@@ -145,6 +174,241 @@ public class ChatActivity extends Activity {
                 clearAttachment();
             }
         });
+        btnMic.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                toggleVoiceMode();
+            }
+        });
+        btnTalk.setOnTouchListener(new View.OnTouchListener() {
+            public boolean onTouch(View v, MotionEvent event) {
+                int action = event.getAction();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    startVoiceHold();
+                    return true;
+                } else if (action == MotionEvent.ACTION_UP) {
+                    if (recordingHold) finishVoiceHold();
+                    return true;
+                } else if (action == MotionEvent.ACTION_CANCEL) {
+                    if (recordingHold) cancelVoiceHold("已取消录音");
+                    return true;
+                }
+                return true;
+            }
+        });
+    }
+
+    // ------------------------------------------------------------- voice input
+    private boolean hasRecordPermission() {
+        if (Build.VERSION.SDK_INT < 23) return true;
+        try {
+            java.lang.reflect.Method m = getClass().getMethod("checkSelfPermission", String.class);
+            Object r = m.invoke(this, "android.permission.RECORD_AUDIO");
+            return !(r instanceof Integer) || ((Integer) r).intValue() == 0;
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    private void requestRecordPermission() {
+        try {
+            java.lang.reflect.Method m = getClass().getMethod("requestPermissions",
+                    String[].class, int.class);
+            m.invoke(this, new String[] { "android.permission.RECORD_AUDIO" }, REQ_RECORD_PERM);
+        } catch (Throwable ignore) {
+        }
+    }
+
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        if (requestCode != REQ_RECORD_PERM) return;
+        boolean granted = grantResults != null && grantResults.length > 0 && grantResults[0] == 0;
+        if (granted) Ui.toast(this, "已允许使用麦克风，按住下方按钮说话");
+        else Ui.toast(this, "没有麦克风权限，无法使用语音输入");
+    }
+
+    private void toggleVoiceMode() {
+        if (!voiceMode) {
+            if (generating) {
+                Ui.toast(this, "正在回复中，请先停止");
+                return;
+            }
+            if (!hasRecordPermission()) requestRecordPermission();
+            enterVoiceMode();
+        } else {
+            exitVoiceMode();
+        }
+    }
+
+    private void enterVoiceMode() {
+        voiceMode = true;
+        editInput.setVisibility(View.GONE);
+        btnSend.setVisibility(View.GONE);
+        btnTalk.setVisibility(View.VISIBLE);
+        resetTalkButton();
+        try { btnMic.setColorFilter(COLOR_PRIMARY, android.graphics.PorterDuff.Mode.SRC_IN); } catch (Throwable ignore) {}
+        hideKeyboard();
+        Ui.toast(this, "已切换到语音输入：按住下方按钮说话，松开就发送");
+    }
+
+    private void exitVoiceMode() {
+        if (recordingHold) cancelVoiceHold(null);
+        if (transcribing) {
+            Api.Call c = transcribeCall;
+            if (c != null) c.abort();
+            transcribeCall = null;
+            transcribing = false;
+        }
+        voiceMode = false;
+        btnTalk.setVisibility(View.GONE);
+        editInput.setVisibility(View.VISIBLE);
+        btnSend.setVisibility(View.VISIBLE);
+        try { btnMic.setColorFilter(COLOR_ICON, android.graphics.PorterDuff.Mode.SRC_IN); } catch (Throwable ignore) {}
+        resetTalkButton();
+    }
+
+    private void hideKeyboard() {
+        try {
+            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) imm.hideSoftInputFromWindow(editInput.getWindowToken(), 0);
+            editInput.clearFocus();
+        } catch (Throwable ignore) {
+        }
+    }
+
+    private void resetTalkButton() {
+        if (btnTalk == null) return;
+        btnTalk.setText("按住说话");
+        btnTalk.setTextColor(COLOR_PRIMARY);
+        btnTalk.setBackgroundDrawable(getResources().getDrawable(R.drawable.bg_btn_ghost));
+    }
+
+    private void startVoiceHold() {
+        if (!voiceMode) return;
+        if (transcribing) {
+            Ui.toast(this, "正在识别，请稍候");
+            return;
+        }
+        if (generating) {
+            Ui.toast(this, "正在回复中，请先停止");
+            return;
+        }
+        if (!hasRecordPermission()) {
+            requestRecordPermission();
+            Ui.toast(this, "请先允许使用麦克风");
+            return;
+        }
+        if (recordingHold) return;
+        try {
+            VoiceRecorder r = new VoiceRecorder();
+            r.start();
+            recorder = r;
+            recordingHold = true;
+            btnTalk.setText("松开 结束");
+            btnTalk.setBackgroundDrawable(getResources().getDrawable(R.drawable.bg_btn_primary));
+            btnTalk.setTextColor(Color.WHITE);
+            ui.postDelayed(voiceTick, 250);
+        } catch (Throwable t) {
+            recorder = null;
+            recordingHold = false;
+            resetTalkButton();
+            String m = t.getMessage();
+            Ui.toast(this, "无法开始录音：" + (m == null || m.length() == 0 ? "未知错误" : m));
+        }
+    }
+
+    private void cancelVoiceHold(String toastMsg) {
+        recordingHold = false;
+        ui.removeCallbacks(voiceTick);
+        VoiceRecorder r = recorder;
+        recorder = null;
+        if (r != null) {
+            try { r.cancel(); } catch (Throwable ignore) {}
+        }
+        resetTalkButton();
+        if (toastMsg != null) Ui.toast(this, toastMsg);
+    }
+
+    private static int leInt(byte[] b, int off) {
+        return (b[off] & 0xff) | ((b[off + 1] & 0xff) << 8)
+                | ((b[off + 2] & 0xff) << 16) | ((b[off + 3] & 0xff) << 24);
+    }
+
+    private void finishVoiceHold() {
+        if (!recordingHold) return;
+        recordingHold = false;
+        ui.removeCallbacks(voiceTick);
+        final VoiceRecorder r = recorder;
+        recorder = null;
+        if (r == null) {
+            resetTalkButton();
+            return;
+        }
+        long dur = r.elapsedMs();
+        Throwable readErr = r.getReadError();
+        byte[] wav = null;
+        try {
+            wav = r.stop();
+        } catch (Throwable ignore) {
+        }
+        if (wav == null) {
+            resetTalkButton();
+            if (readErr != null) {
+                String m = readErr.getMessage();
+                Ui.toast(this, "录音失败：" + (m == null || m.length() == 0 ? "未知错误" : m));
+            } else {
+                Ui.toast(this, "没有录到声音，请再试一次");
+            }
+            return;
+        }
+        int sampleRate = wav.length >= 44 ? leInt(wav, 24) : 0;
+        int dataBytes = wav.length - 44;
+        int minDataBytes = sampleRate > 0 ? (sampleRate * 2 * 2 / 10) : 4000; // >= ~0.2 s of audio
+        if (dur < 300 || dataBytes < minDataBytes) {
+            resetTalkButton();
+            Ui.toast(this, "说话时间太短，请按住多说一会儿");
+            return;
+        }
+        final String key = prefs.getApiKey();
+        if (key.length() == 0) {
+            resetTalkButton();
+            startActivityForResult(new Intent(this, KeyActivity.class), REQ_KEY);
+            return;
+        }
+        final byte[] audio = wav;
+        transcribing = true;
+        btnTalk.setText("正在识别…");
+        btnTalk.setTextColor(0xFF8A8F99);
+        btnTalk.setBackgroundDrawable(getResources().getDrawable(R.drawable.bg_btn_ghost));
+        final Api.Call call = new Api.Call();
+        transcribeCall = call;
+        new Thread(new Runnable() {
+            public void run() {
+                final Api.TranscribeResult res = Api.transcribe(key, audio, call);
+                ui.post(new Runnable() {
+                    public void run() {
+                        if (transcribeCall == call) transcribeCall = null;
+                        transcribing = false;
+                        resetTalkButton();
+                        if (isFinishing() || res.stopped || call.aborted) return;
+                        if (res.error != null) {
+                            Ui.toast(ChatActivity.this, "语音识别失败：" + res.error);
+                            return;
+                        }
+                        final String text = res.text == null ? "" : res.text.trim();
+                        if (text.length() == 0) {
+                            Ui.toast(ChatActivity.this, "没有听清，请再说一次");
+                            return;
+                        }
+                        editInput.setText(text);
+                        if (generating) {
+                            Ui.toast(ChatActivity.this, "已识别为文字，先放在输入框里（正在回复中，稍后可发送）");
+                            return;
+                        }
+                        // Send the recognized text as the user's question.
+                        sendMessage();
+                    }
+                });
+            }
+        }, "dcy-asr").start();
     }
 
     /** Debug only: lets tests point the app at a local mock server. */
@@ -313,7 +577,7 @@ public class ChatActivity extends Activity {
                 textView.setText("出错了：" + m.errMsg);
             } else if (text.length() > 0) {
                 textView.setTextColor(COLOR_TEXT);
-                textView.setText(text);
+                textView.setText(Markdown.render(text));
             } else {
                 textView.setTextColor(COLOR_HINT);
                 textView.setText("正在思考…");
@@ -338,7 +602,8 @@ public class ChatActivity extends Activity {
         row.addView(bubble);
         messagesView.addView(row);
 
-        final String copyText = text;
+        final String copyText = (text.length() == 0 || user || m.errMsg != null)
+                ? text : Markdown.render(text).toString();
         bubble.setOnLongClickListener(new View.OnLongClickListener() {
             public boolean onLongClick(View v) {
                 if (copyText == null || copyText.length() == 0) return false;
@@ -374,6 +639,10 @@ public class ChatActivity extends Activity {
         final String model = prefs.getModel();
         if (image != null && Api.MODEL_PRO.equals(model)) {
             Ui.toast(this, "当前模型 deepseek-v4-pro 不支持图片，请到设置切换为 deepseek-flash");
+            return;
+        }
+        if (prefs.isWebSearch() && Api.MODEL_PRO.equals(model)) {
+            Ui.toast(this, "联网搜索目前只支持 deepseek-flash 模型，请到设置切换模型或关闭联网搜索");
             return;
         }
 
@@ -423,6 +692,7 @@ public class ChatActivity extends Activity {
         final String effort = prefs.getEffort();
         final boolean showThinking = prefs.isShowThinking();
         final boolean titleWanted = wantTitle;
+        final boolean webSearch = prefs.isWebSearch();
         final Api.Call call = new Api.Call();
         currentCall = call;
         final Msg pendingRef = aiMsg;
@@ -430,7 +700,7 @@ public class ChatActivity extends Activity {
         new Thread(new Runnable() {
             public void run() {
                 Api.StreamResult res = Api.streamMessage(key, model, effort, showThinking, messages,
-                        titleWanted, new Api.Listener() {
+                        titleWanted, webSearch, new Api.Listener() {
                             public void onThinking(final String full) {
                                 ui.post(new Runnable() {
                                     public void run() {
@@ -455,6 +725,19 @@ public class ChatActivity extends Activity {
                                             conv.title = title;
                                             conv.titleLocked = true;
                                             updateTitle();
+                                        }
+                                    }
+                                });
+                            }
+
+                            public void onStatus(final String status) {
+                                ui.post(new Runnable() {
+                                    public void run() {
+                                        if (pendingMsg != pendingRef) return;
+                                        if (pendingMsg.text != null && pendingMsg.text.length() > 0) return;
+                                        if (pendingTextView != null && status != null && status.length() > 0) {
+                                            pendingTextView.setTextColor(COLOR_HINT);
+                                            pendingTextView.setText(status);
                                         }
                                     }
                                 });
@@ -484,12 +767,12 @@ public class ChatActivity extends Activity {
             if (m.role == Msg.ROLE_USER) {
                 boolean isLast = i == list.size() - 1;
                 Msg next = (!isLast && list.get(i + 1).role == Msg.ROLE_AI) ? list.get(i + 1) : null;
-                boolean usableReply = next != null && next.errMsg == null
+                boolean usableReply = next != null && next.errMsg == null && !next.refused
                         && next.text != null && next.text.trim().length() > 0;
                 if (!isLast && !usableReply) continue;
                 appendUser(arr, m);
             } else {
-                if (m.errMsg != null || m.text == null || m.text.trim().length() == 0) continue;
+                if (m.errMsg != null || m.refused || m.text == null || m.text.trim().length() == 0) continue;
                 JSONObject a = new JSONObject();
                 a.put("role", "assistant");
                 JSONArray content = new JSONArray();
@@ -599,6 +882,11 @@ public class ChatActivity extends Activity {
 
         aiMsg.text = res.text == null ? "" : res.text;
         aiMsg.thinking = res.thinking == null ? "" : res.thinking;
+        if (res.refused) {
+            aiMsg.text = "你好，这个问题我暂时无法回答，让我们换个话题再聊聊吧。";
+            aiMsg.thinking = "";
+            aiMsg.refused = true;
+        }
 
         if (res.stopped && aiMsg.text.length() == 0) {
             // stopped before any text arrived: drop the empty placeholder
@@ -636,7 +924,7 @@ public class ChatActivity extends Activity {
                 pendingTextView.setText("出错了：" + aiMsg.errMsg);
             } else {
                 pendingTextView.setTextColor(COLOR_TEXT);
-                pendingTextView.setText(aiMsg.text);
+                pendingTextView.setText(Markdown.render(aiMsg.text));
             }
         }
         if (aiMsg.errMsg != null && aiMsg.text.length() > 0 && pendingBubble != null) {
@@ -806,9 +1094,17 @@ public class ChatActivity extends Activity {
         });
     }
 
+    protected void onPause() {
+        super.onPause();
+        if (recordingHold) cancelVoiceHold(null);
+    }
+
     protected void onDestroy() {
         Api.Call c = currentCall;
         if (c != null) c.abort();
+        Api.Call tc = transcribeCall;
+        if (tc != null) tc.abort();
+        if (recordingHold || recorder != null) cancelVoiceHold(null);
         resetStreamFlush();
         clearAttachment();
         super.onDestroy();

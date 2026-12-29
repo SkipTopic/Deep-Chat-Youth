@@ -11,6 +11,7 @@ class Msg {
     String thinking = "";
     String image;   // resized JPEG, base64 (no data: prefix), or null
     String errMsg;  // non-null means this assistant reply failed
+    boolean refused; // safety refusal: shown locally but not sent back in history
     long ts;
 }
 

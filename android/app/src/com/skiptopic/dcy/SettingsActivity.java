@@ -51,6 +51,17 @@ public class SettingsActivity extends Activity {
             }
         });
 
+        CheckBox cbSearch = (CheckBox) findViewById(R.id.cb_web_search);
+        cbSearch.setChecked(prefs.isWebSearch());
+        cbSearch.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                prefs.setWebSearch(isChecked);
+                if (isChecked && Api.MODEL_PRO.equals(prefs.getModel())) {
+                    Ui.toast(SettingsActivity.this, "提示：联网搜索目前只支持 deepseek-flash 模型");
+                }
+            }
+        });
+
         findViewById(R.id.row_key).setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 startActivity(new Intent(SettingsActivity.this, KeyActivity.class));
@@ -100,7 +111,7 @@ public class SettingsActivity extends Activity {
     private void showAbout() {
         new AlertDialog.Builder(this)
                 .setTitle("关于 DeepSeek 青春版")
-                .setMessage("版本 0.1.0\n\n一个给老安卓手机用的 DeepSeek 原生聊天工具。\n\n• 只申请联网权限\n• 聊天记录和设置只保存在本机 App 私有目录，卸载即删除\n• 不读取、不修改手机里的任何文件\n• 不需要 root、不需要登录账号，填自己的 API Key 就能用")
+                .setMessage("版本 0.2.0\n\n一个给老安卓手机用的 DeepSeek 原生聊天工具。\n\n• 支持流式聊天、语音输入、Markdown 排版、联网搜索、发图片\n• 只申请联网和麦克风权限\n• 聊天记录和设置只保存在本机 App 私有目录，卸载即删除\n• 不读取、不修改手机里的任何文件\n• 不需要 root、不需要登录账号，填自己的 API Key 就能用")
                 .setPositiveButton("知道了", null)
                 .show();
     }

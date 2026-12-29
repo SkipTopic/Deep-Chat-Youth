@@ -57,6 +57,7 @@ class Store {
                 if (m.thinking != null && m.thinking.length() > 0) mo.put("thinking", m.thinking);
                 if (m.image != null) mo.put("image", m.image);
                 if (m.errMsg != null) mo.put("errMsg", m.errMsg);
+                if (m.refused) mo.put("refused", true);
                 mo.put("ts", m.ts);
                 arr.put(mo);
             }
@@ -107,6 +108,7 @@ class Store {
                     m.thinking = mo.optString("thinking", "");
                     m.image = mo.has("image") && !mo.isNull("image") ? mo.optString("image", null) : null;
                     m.errMsg = mo.has("errMsg") && !mo.isNull("errMsg") ? mo.optString("errMsg", null) : null;
+                    m.refused = mo.optBoolean("refused", false);
                     m.ts = mo.optLong("ts", 0);
                     conv.messages.add(m);
                 }
@@ -178,7 +180,7 @@ class Store {
             String s;
             if (m.role == Msg.ROLE_AI) {
                 if (m.errMsg != null && (m.text == null || m.text.trim().length() == 0)) s = "（出错了）";
-                else if (m.text != null && m.text.trim().length() > 0) s = m.text;
+                else if (m.text != null && m.text.trim().length() > 0) s = Markdown.render(m.text).toString();
                 else s = "…";
             } else {
                 if (m.text != null && m.text.trim().length() > 0) s = m.text;

@@ -1,5 +1,6 @@
 package com.skiptopic.dcy;
 
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
@@ -51,6 +52,14 @@ class Api {
         String title;
         String error;
         boolean stopped;
+        boolean refused;
+        int code;
+    }
+
+    static class TranscribeResult {
+        String text = "";
+        String error;
+        boolean stopped;
         int code;
     }
 
@@ -58,6 +67,8 @@ class Api {
         void onThinking(String fullThinking);
         void onText(String fullText);
         void onTitle(String title);
+        /** Optional progress hint, e.g. "正在联网搜索…" (may be called with "" to clear). */
+        void onStatus(String status);
     }
 
     /** Returns null when the key works, otherwise a message for the user. */
@@ -80,7 +91,8 @@ class Api {
     }
 
     static StreamResult streamMessage(String apiKey, String model, String effort, boolean showThinking,
-                                      JSONArray messages, boolean wantTitle, Listener listener, Call call) {
+                                      JSONArray messages, boolean wantTitle, boolean webSearch,
+                                      Listener listener, Call call) {
         StreamResult result = new StreamResult();
         StringBuffer text = new StringBuffer();
         StringBuffer thinking = new StringBuffer();
@@ -101,6 +113,22 @@ class Api {
                 JSONObject titleCfg = new JSONObject();
                 titleCfg.put("enabled", true);
                 root.put("title", titleCfg);
+            }
+            if (webSearch) {
+                // Extended mode: same fields the official chat-demo sends for web search.
+                JSONObject safety = new JSONObject();
+                safety.put("level", "high");
+                root.put("safety_check", safety);
+                JSONArray tools = new JSONArray();
+                JSONObject readUrl = new JSONObject();
+                readUrl.put("type", "deepseek_read_url");
+                readUrl.put("name", "deepseek_read_url");
+                tools.put(readUrl);
+                JSONObject search = new JSONObject();
+                search.put("type", "deepseek_web_search");
+                search.put("name", "deepseek_web_search");
+                tools.put(search);
+                root.put("tools", tools);
             }
             byte[] bodyBytes = root.toString().getBytes("UTF-8");
 
@@ -130,11 +158,13 @@ class Api {
                 return result;
             }
             InputStream in = resp.body;
+            String lastBlock = null;
+            boolean gotStopReason = false;
             while (true) {
                 HttpClient.SseEvent ev = HttpClient.nextSseEvent(in);
                 if (ev == null) {
                     if (call.aborted) result.stopped = true;
-                    else if (result.error == null) result.error = "连接中断，回复可能不完整";
+                    else if (result.error == null && !gotStopReason) result.error = "连接中断，回复可能不完整";
                     break;
                 }
                 if (ev.data == null || ev.data.length() == 0) continue;
@@ -161,16 +191,30 @@ class Api {
                         String ctype = cb.optString("type");
                         if ("thinking".equals(ctype)) {
                             String th = cb.optString("thinking", "");
+                            lastBlock = "thinking";
                             if (th.length() > 0) {
                                 thinking.append(th);
                                 if (showThinking && listener != null) listener.onThinking(thinking.toString());
                             }
                         } else if ("text".equals(ctype)) {
                             String tx = cb.optString("text", "");
+                            // The server starts a new text block after a citation; blocks are
+                            // consecutive pieces of one answer, so concatenate directly.
+                            lastBlock = "text";
                             if (tx.length() > 0) {
                                 text.append(tx);
                                 if (listener != null) listener.onText(text.toString());
                             }
+                        } else if ("server_tool_use".equals(ctype)) {
+                            String name = cb.optString("name", "");
+                            lastBlock = "server_tool_use";
+                            if (listener != null) {
+                                if ("deepseek_web_search".equals(name)) listener.onStatus("正在联网搜索…");
+                                else if ("deepseek_read_url".equals(name)) listener.onStatus("正在读取网页…");
+                                else listener.onStatus("正在使用联网工具…");
+                            }
+                        } else {
+                            lastBlock = ctype;
                         }
                     }
                 } else if ("content_block_delta".equals(type)) {
@@ -190,10 +234,14 @@ class Api {
                                 if (showThinking && listener != null) listener.onThinking(thinking.toString());
                             }
                         }
+                        // citations_delta / signature_delta / input_json_delta are ignored on this phone
                     }
                 } else if ("message_delta".equals(type)) {
                     JSONObject d = obj.optJSONObject("delta");
                     if (d != null) {
+                        String stopReason = d.optString("stop_reason", "");
+                        if (stopReason.length() > 0) gotStopReason = true;
+                        if ("refusal".equals(stopReason)) result.refused = true;
                         String title = d.optString("title", "");
                         if (title != null && title.trim().length() > 0) {
                             result.title = title.trim();
@@ -203,6 +251,11 @@ class Api {
                 } else if ("message_stop".equals(type)) {
                     break;
                 }
+            }
+            if (result.refused) {
+                // Protocol: discard streamed thinking/text on a safety refusal.
+                text.setLength(0);
+                thinking.setLength(0);
             }
             if (call.aborted) result.stopped = true;
             return result;
@@ -220,10 +273,67 @@ class Api {
         }
     }
 
+    /**
+     * Speech recognition: POST /v1/tools/asr (multipart file field, WAV mono
+     * 16-bit PCM, <= 120 s / 8 MiB), returns JSON {text}.
+     */
+    static TranscribeResult transcribe(String apiKey, byte[] wav, Call call) {
+        TranscribeResult result = new TranscribeResult();
+        HttpClient.Response resp = null;
+        try {
+            String boundary = "----DCYBoundary" + Long.toString(System.currentTimeMillis(), 36);
+            ByteArrayOutputStream bos = new ByteArrayOutputStream(wav.length + 512);
+            String head = "--" + boundary + "\r\n"
+                    + "Content-Disposition: form-data; name=\"file\"; filename=\"recording.wav\"\r\n"
+                    + "Content-Type: audio/wav\r\n\r\n";
+            bos.write(head.getBytes("UTF-8"));
+            bos.write(wav);
+            bos.write(("\r\n--" + boundary + "--\r\n").getBytes("UTF-8"));
+            byte[] body = bos.toByteArray();
+
+            Map<String, String> h = new HashMap<String, String>();
+            h.put("Authorization", "Bearer " + apiKey);
+            h.put("Content-Type", "multipart/form-data; boundary=" + boundary);
+            h.put("Accept", "application/json");
+
+            resp = HttpClient.request(host, port, insecure, "POST", "/v1/tools/asr", h, body,
+                    15000, 300000, call);
+            if (call != null) {
+                call.resp = resp;
+                call.sock = null;
+            }
+            if (call != null && call.aborted) {
+                result.stopped = true;
+                return result;
+            }
+            result.code = resp.code;
+            String rb = resp.readBodyText(131072);
+            if (resp.code != 200) {
+                result.error = httpError(resp.code, rb);
+                return result;
+            }
+            try {
+                JSONObject o = new JSONObject(rb);
+                result.text = o.optString("text", "").trim();
+            } catch (Throwable pe) {
+                result.error = "语音识别返回格式不对";
+            }
+            return result;
+        } catch (Throwable t) {
+            if (call != null && call.aborted) result.stopped = true;
+            else result.error = friendlyError(t);
+            return result;
+        } finally {
+            if (resp != null) resp.close();
+        }
+    }
+
     static String httpError(int code, String body) {
         String extra = errorFromBody(body);
         if (code == 401) return "API Key 无效或已失效（401）" + extra;
         if (code == 402) return "账户余额不足（402）" + extra;
+        if (code == 408) return "上传超时（408）" + extra;
+        if (code == 413) return "录音文件太大（413）" + extra;
         if (code == 429) return "请求太频繁或额度受限（429）" + extra;
         if (code == 400) return "请求参数有误（400）" + extra;
         if (code == 500 || code == 502 || code == 503 || code == 504) {

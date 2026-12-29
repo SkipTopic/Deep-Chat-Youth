@@ -96,10 +96,12 @@ def describe_request(path, body):
     msgs = o.get("messages", [])
     last = msgs[-1] if msgs else {}
     content = last.get("content")
-    summary = "model=%s effort=%s thinking=%s stream=%s title=%s msgs=%d" % (
+    tools = [t.get("name") or t.get("type") for t in (o.get("tools") or []) if isinstance(t, dict)]
+    summary = "model=%s effort=%s thinking=%s stream=%s title=%s msgs=%d tools=%s safety=%s" % (
         o.get("model"), (o.get("output_config") or {}).get("effort"),
         (o.get("thinking") or {}).get("type"), o.get("stream"),
-        (o.get("title") or {}).get("enabled"), len(msgs))
+        (o.get("title") or {}).get("enabled"), len(msgs),
+        tools if tools else "-", (o.get("safety_check") or {}).get("level") or "-")
     if isinstance(content, list):
         kinds = []
         for blk in content:
@@ -138,7 +140,22 @@ def handle_stream(conn, body, headers):
     else:
         text = str(content or "")
 
-    if "slow" in text:
+    tools = [t.get("name") or t.get("type") for t in (o.get("tools") or []) if isinstance(t, dict)]
+    if "markdown" in text:
+        reply = ("## 标题测试\n\n这是**加粗文字**和*斜体文字*，还有`行内代码`。\n\n"
+                 "- 第一项 **重点**\n- 第二项\n  - 子项目\n\n"
+                 "1. 第一步\n2. 第二步\n\n"
+                 "> 这是一段引用文字\n\n"
+                 "| 名称 | 数量 |\n| --- | --- |\n| 苹果 | 3 |\n| 香蕉 | 5 |\n\n"
+                 "```python\nprint(\"hello\")\nfor i in range(3):\n    print(i)\n```\n\n"
+                 "---\n\n"
+                 "链接：[DeepSeek](https://www.deepseek.com)，删除线：~~旧内容~~，引用标记[citation:1]。\n"
+                 "公式：$x^2 + y^2 = z^2$")
+    elif "refuse" in text:
+        reply = "这段文字在拒绝时应该被丢弃。"
+    elif "search" in text and "deepseek_web_search" in tools:
+        reply = "这是**联网搜索**后的回答：今天杭州天气晴，约 12 度[citation:1]。\n\n- 来源：示例网页"
+    elif "slow" in text:
         reply = "这是一个慢速回复，用来测试停止按钮。" * 30
     elif "huge" in text:
         reply = ("这是一段用于压力测试的长回复，用来观察快速流式输出时聊天页面会不会卡顿。" * 40) + "结束。"
@@ -162,12 +179,29 @@ def handle_stream(conn, body, headers):
         sse_event(conn, "content_block_delta", {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": thinking_text[i:i + step]}})
         time.sleep(delay)
     sse_event(conn, "content_block_stop", {"type": "content_block_stop", "index": 0})
-    sse_event(conn, "content_block_start", {"type": "content_block_start", "index": 1, "content_block": {"type": "text", "text": ""}})
+    if "search" in text and "deepseek_web_search" in tools:
+        # Simulate extended-mode server tool blocks before the final answer.
+        sse_event(conn, "content_block_start", {"type": "content_block_start", "index": 1, "content_block": {
+            "type": "server_tool_use", "id": "srvtoolu_s_0_" + "0" * 32,
+            "name": "deepseek_web_search", "input": {"action": "search", "queries": ["杭州天气"]},
+            "caller": {"type": "direct"}, "kind": "search"}})
+        sse_event(conn, "content_block_start", {"type": "content_block_start", "index": 2, "content_block": {
+            "type": "web_search_tool_result", "tool_use_id": "srvtoolu_s_0_" + "0" * 32,
+            "content": [{"type": "web_search_result", "title": "杭州天气预报", "url": "https://example.com/weather",
+                         "snippet": "今天晴，12 度", "site_icon": None, "site_name": "示例天气",
+                         "encrypted_content": "x", "page_age": None}], "kind": "search"}})
+        sse_event(conn, "content_block_start", {"type": "content_block_start", "index": 3, "content_block": {"type": "text", "text": ""}})
+        sse_event(conn, "content_block_delta", {"type": "content_block_delta", "index": 3, "delta": {"type": "text_delta", "text": "先查一下天气。\n\n"}})
+        sse_event(conn, "content_block_stop", {"type": "content_block_stop", "index": 3})
+        idx_text = 4
+    else:
+        idx_text = 1
+    sse_event(conn, "content_block_start", {"type": "content_block_start", "index": idx_text, "content_block": {"type": "text", "text": ""}})
     for i in range(0, len(reply), step):
-        sse_event(conn, "content_block_delta", {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": reply[i:i + step]}})
+        sse_event(conn, "content_block_delta", {"type": "content_block_delta", "index": idx_text, "delta": {"type": "text_delta", "text": reply[i:i + step]}})
         time.sleep(delay)
-    sse_event(conn, "content_block_stop", {"type": "content_block_stop", "index": 1})
-    delta = {"stop_reason": "end_turn", "stop_sequence": None}
+    sse_event(conn, "content_block_stop", {"type": "content_block_stop", "index": idx_text})
+    delta = {"stop_reason": "refusal" if "refuse" in text else "end_turn", "stop_sequence": None}
     if (o.get("title") or {}).get("enabled"):
         delta["title"] = "关于水管的问题"
     sse_event(conn, "message_delta", {"type": "message_delta", "delta": delta, "usage": {"output_tokens": 20}})
@@ -192,6 +226,17 @@ def handle(conn, addr):
                 send_json(conn, 200, "OK", {"object": "list", "data": [{"id": "deepseek-flash"}, {"id": "deepseek-v4-pro"}]})
         elif method == "POST" and path == "/anthropic/v1/messages":
             handle_stream(conn, body, headers)
+        elif method == "POST" and path == "/v1/tools/asr":
+            auth = headers.get("authorization", "")
+            if "bad" in auth or len(auth) < 10:
+                send_json(conn, 401, "Unauthorized", {"error": {"message": "Authentication Fails (mock invalid key)"}})
+            elif b"RIFF" not in body or b"WAVE" not in body:
+                log("  ASR bad audio: content-type=%s len=%d" % (headers.get("content-type", ""), len(body)))
+                send_json(conn, 400, "Bad Request", {"error": {"message": "file must be WAV"}})
+            else:
+                log("  ASR ok: content-type=%s len=%d riff=%s" % (
+                    headers.get("content-type", ""), len(body), body.find(b"RIFF") >= 0))
+                send_json(conn, 200, "OK", {"text": "语音测试：杭州今天天气怎么样"})
         else:
             send_json(conn, 404, "Not Found", {"error": {"message": "not found: " + path}})
     except Exception as e:

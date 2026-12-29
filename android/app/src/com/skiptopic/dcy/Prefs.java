@@ -45,6 +45,14 @@ class Prefs {
         sp.edit().putBoolean("show_thinking", v).commit();
     }
 
+    boolean isWebSearch() {
+        return sp.getBoolean("web_search", false);
+    }
+
+    void setWebSearch(boolean v) {
+        sp.edit().putBoolean("web_search", v).commit();
+    }
+
     String getCurrentConvId() {
         return sp.getString("current_conv", "");
     }

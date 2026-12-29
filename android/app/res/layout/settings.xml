@@ -193,6 +193,30 @@
                     android:text="显示思考过程（默认关闭）"
                     android:textColor="#1F2329"
                     android:textSize="14sp" />
+
+                <View
+                    android:layout_width="fill_parent"
+                    android:layout_height="1px"
+                    android:layout_marginTop="8dip"
+                    android:layout_marginBottom="8dip"
+                    android:background="#EEF0F4" />
+
+                <CheckBox
+                    android:id="@+id/cb_web_search"
+                    android:layout_width="fill_parent"
+                    android:layout_height="wrap_content"
+                    android:text="联网搜索（默认关闭）"
+                    android:textColor="#1F2329"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:layout_width="fill_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingLeft="4dip"
+                    android:paddingTop="2dip"
+                    android:text="开启后 DeepSeek 回答时会先上网搜索资料（需使用 deepseek-flash 模型），回答会稍慢一些。"
+                    android:textColor="#8A8F99"
+                    android:textSize="12sp" />
             </LinearLayout>
 
             <TextView
@@ -244,7 +268,7 @@
                 android:layout_width="fill_parent"
                 android:layout_height="wrap_content"
                 android:padding="8dip"
-                android:text="聊天记录只保存在本机 App 的私有目录，卸载即删除。App 只申请联网权限，不读取、不修改手机里的文件。"
+                android:text="聊天记录只保存在本机 App 的私有目录，卸载即删除。App 只申请联网和麦克风权限，不读取、不修改手机里的文件。"
                 android:textColor="#8A8F99"
                 android:textSize="12sp" />
         </LinearLayout>
